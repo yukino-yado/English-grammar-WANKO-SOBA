@@ -279,7 +279,7 @@ function getEditMap() {
   (teacherPackage.editedQuestions || []).forEach(item => {
     const normalized = normalizeEdit(item);
     if (!normalized) return;
-    getEditMatchKeys(normalized).forEach(key => map.set(key, normalized));
+    getExactEditKeys(normalized).forEach(key => map.set(key, normalized));
   });
   return map;
 }
@@ -335,6 +335,15 @@ function uniqueKeys(keys) {
   return [...new Set(keys.map(key => String(key || "").trim()).filter(Boolean))];
 }
 
+function ensureEditorLevelKey(key, level) {
+  const value = String(key || "").trim();
+  if (!value) return "";
+  const levelValue = String(level || "").trim();
+  if (!EDITOR_LEVELS.includes(levelValue)) return value;
+  if (/::level::(small|medium|large|extra)$/.test(value)) return value;
+  return `${value}::level::${levelValue}`;
+}
+
 function getRowMatchKeys(row) {
   if (!row) return [];
   const keys = [];
@@ -361,8 +370,18 @@ function getEditMatchKeys(edit) {
   return uniqueKeys(keys);
 }
 
+function getExactRowKeys(row) {
+  if (!row) return [];
+  return uniqueKeys([row.key, row.id]);
+}
+
+function getExactEditKeys(edit) {
+  if (!edit) return [];
+  return uniqueKeys([edit.key, edit.originalKey]);
+}
+
 function getEditForRowFromMap(row, editMap) {
-  const keys = getRowMatchKeys(row);
+  const keys = getExactRowKeys(row);
   for (const key of keys) {
     if (editMap.has(key)) return editMap.get(key);
   }
@@ -370,8 +389,8 @@ function getEditForRowFromMap(row, editMap) {
 }
 
 function editMatchesRow(edit, row) {
-  const rowKeys = new Set(getRowMatchKeys(row));
-  return getEditMatchKeys(edit).some(key => rowKeys.has(key));
+  const rowKeys = new Set(getExactRowKeys(row));
+  return getExactEditKeys(edit).some(key => rowKeys.has(key));
 }
 
 function removeEditsForRow(row) {
@@ -418,14 +437,16 @@ function getGeneratedQuestionRows() {
     const unit = String(item.unit || "").trim();
     if (!jp || !fullSentence || !unit) return;
     const grade = Math.min(3, Math.max(1, Number(item.grade || findGradeByUnit(unit) || 1)));
-    const key = String(item.key || item.sourceKey || `generated::${hashCode(`${unit}|${jp}|${fullSentence}`)}`);
+    const levelScope = item.levelScope || item.level || "generated";
+    const rawKey = String(item.key || item.sourceKey || `generated::${hashCode(`${unit}|${jp}|${fullSentence}`)}`);
+    const key = ensureEditorLevelKey(rawKey, levelScope);
     if (map.has(key)) return;
     map.set(key, {
       key,
       grade,
       unit,
       sourceIndex: index,
-      levelScope: item.levelScope || item.level || "generated",
+      levelScope,
       jp,
       fullSentence,
       blankSentence: item.blankSentence || "生成済み問題のため、必要に応じて生徒側で自動調整されます。",
@@ -446,26 +467,13 @@ function findGradeByUnit(unit) {
 }
 
 function buildStaticHomeGeneratedRows() {
-  const base = Array.isArray(window.EDITOR_QUESTION_INDEX) ? window.EDITOR_QUESTION_INDEX : [];
-  const rows = [];
-  base.forEach(row => {
-    if (!row || !row.unit || !row.jp || !row.fullSentence) return;
-    EDITOR_LEVELS.forEach(level => {
-      rows.push({
-        ...row,
-        key: `home-generated::${level}::${row.key || hashCode(`${row.unit}|${row.jp}|${row.fullSentence}`)}`,
-        id: `home-generated::${level}::${row.key || hashCode(`${row.unit}|${row.jp}|${row.fullSentence}`)}`,
-        level,
-        levelScope: level,
-        generatedStored: true,
-        preGenerated: true,
-        generatedAtHome: true,
-        explanation: row.explanation || "ホーム画面で事前生成される問題です。日本語文と英文の自然さを確認してください。"
-      });
-    });
-  });
-  return rows;
+  // v3.19: question-editor-data.js already contains all difficulty levels.
+  // Creating another home-generated copy here produced exact duplicate-looking rows,
+  // so editing one card could appear to affect another. Keep this as an empty
+  // compatibility hook instead of generating duplicate rows.
+  return [];
 }
+
 
 function expandRowsForAllEditorLevels(rows) {
   const expanded = [];

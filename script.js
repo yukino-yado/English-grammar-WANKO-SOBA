@@ -62,9 +62,11 @@ const TEACHER_UNIT_NAME = "先生からの一杯";
 const TEACHER_UNIT_PREFIX = "teacher-unit::";
 const IS_TEACHER_PREVIEW = new URLSearchParams(location.search).has("teacherPreview") || location.hash.includes("teacherPreview");
 const REVIEW_STYLE_UNITS = new Set(["be動詞のまとめ", "一般動詞の文のまとめ"]);
-const PREGENERATED_BANK_VERSION = "v3.8-editor-explicit-all-level-bank";
+const PREGENERATED_BANK_VERSION = "v3.20-japanese-quality-no-repeat";
 const PREGENERATED_PER_UNIT_LEVEL = 24;
 const PREGENERATED_LEVELS = ["small", "medium", "large", "extra"];
+const JAPANESE_RULES_VERSION = "2026-07-natural-ja-v1";
+const USED_JAPANESE_HISTORY_LIMIT = 10000;
 
 const GRAMMAR_UNITS = {
   1: [
@@ -560,6 +562,7 @@ const VOCAB = {
   subjects: [
     { jp: "私は", en: "I", be: "am", pastBe: "was", type: "first", pronounObj: "me", poss: "my" },
     { jp: "あなたは", en: "you", be: "are", pastBe: "were", type: "second", pronounObj: "you", poss: "your" },
+    { jp: "私たちは", en: "we", be: "are", pastBe: "were", type: "plural", pronounObj: "us", poss: "our" },
     { jp: "彼は", en: "he", be: "is", pastBe: "was", type: "thirdSingle", pronounObj: "him", poss: "his" },
     { jp: "彼女は", en: "she", be: "is", pastBe: "was", type: "thirdSingle", pronounObj: "her", poss: "her" },
     { jp: "私の兄は", en: "my brother", be: "is", pastBe: "was", type: "thirdSingle", pronounObj: "him", poss: "his" },
@@ -677,7 +680,8 @@ function loadProgress() {
     unitStats: {},
     modeClears: {},
     preGeneratedBank: [],
-    preGeneratedBankVersion: null
+    preGeneratedBankVersion: null,
+    usedJapaneseSentences: []
   };
 
   try {
@@ -703,7 +707,22 @@ function cleanupProgress(data) {
   data.modeClears = data.modeClears || {};
   data.preGeneratedBank = Array.isArray(data.preGeneratedBank) ? data.preGeneratedBank.map(normalizeGeneratedQuestionRecord).filter(Boolean) : [];
   data.preGeneratedBankVersion = typeof data.preGeneratedBankVersion === "string" ? data.preGeneratedBankVersion : null;
+  const storedJapaneseKeys = Array.isArray(data.usedJapaneseSentences) ? data.usedJapaneseSentences : [];
+  const answeredJapaneseKeys = data.history.map(item => normalizeJapaneseKey(item?.jp || item?.japanese || "")).filter(Boolean);
+  data.usedJapaneseSentences = unique([
+    ...storedJapaneseKeys.map(item => normalizeJapaneseKey(item)).filter(Boolean),
+    ...answeredJapaneseKeys
+  ]).slice(-USED_JAPANESE_HISTORY_LIMIT);
   return data;
+}
+
+function ensureGeneratedLevelKey(key, level) {
+  const value = String(key || "").trim();
+  if (!value) return "";
+  const levelValue = String(level || "").trim();
+  if (!PREGENERATED_LEVELS.includes(levelValue)) return value;
+  if (/::level::(small|medium|large|extra)$/.test(value)) return value;
+  return `${value}::level::${levelValue}`;
 }
 
 function normalizeGeneratedQuestionRecord(item) {
@@ -712,14 +731,17 @@ function normalizeGeneratedQuestionRecord(item) {
   const jp = sanitizeJapanese(String(item.jp || "").trim());
   const fullSentence = ensurePunctuation(String(item.fullSentence || "").replace(/。/g, "").replace(/\s+/g, " ").trim());
   if (!unit || !jp || !fullSentence) return null;
+  const levelScope = item.levelScope || item.level || "small";
+  const rawKey = item.key || item.sourceKey || `pregenerated::${hashCode(`${unit}|${jp}|${fullSentence}`)}`;
+  const levelKey = ensureGeneratedLevelKey(rawKey, levelScope);
   return {
     ...item,
-    id: item.id || `pregenerated-${hashCode(`${unit}|${jp}|${fullSentence}`)}`,
-    key: item.key || `pregenerated::${hashCode(`${unit}|${jp}|${fullSentence}`)}`,
+    id: ensureGeneratedLevelKey(item.id || rawKey || `pregenerated-${hashCode(`${unit}|${jp}|${fullSentence}`)}`, levelScope),
+    key: levelKey,
     grade: Math.min(3, Math.max(1, Number(item.grade || findGradeByUnit(unit) || 1))),
     unit,
-    level: item.level || item.levelScope || "small",
-    levelScope: item.levelScope || item.level || "small",
+    level: levelScope,
+    levelScope,
     jp,
     fullSentence,
     blankSentence: item.blankSentence || "",
@@ -1398,6 +1420,7 @@ function ensurePreGeneratedQuestionBank(options = {}) {
 
   const rows = [];
   const seen = new Set();
+  const seenJapaneseByScope = new Set();
   Object.entries(GRAMMAR_UNITS).forEach(([gradeText, units]) => {
     const grade = Number(gradeText);
     units.forEach(unit => {
@@ -1407,15 +1430,19 @@ function ensurePreGeneratedQuestionBank(options = {}) {
         while (madeForLevel < PREGENERATED_PER_UNIT_LEVEL && attempts < PREGENERATED_PER_UNIT_LEVEL * 40) {
           attempts++;
           const q = generateQuestion(unit, grade, level);
-          if (!q || !q.jp || !q.fullSentence) continue;
+          if (!q || !q.jp || !q.fullSentence || !isJapaneseQuestionUsable(q)) continue;
+          const japaneseKey = normalizeJapaneseKey(q.jp);
+          const japaneseScopeKey = `${grade}|${unit}|${level}|${japaneseKey}`;
           const naturalKey = `${grade}|${unit}|${level}|${normalize(q.jp)}|${normalize(q.fullSentence)}|${normalize(q.blankSentence)}|${normalize(q.blankAnswer)}`;
-          if (seen.has(naturalKey)) continue;
+          if (!japaneseKey || seen.has(naturalKey) || seenJapaneseByScope.has(japaneseScopeKey)) continue;
           seen.add(naturalKey);
-          const key = q.sourceKey || `pregenerated::${hashCode(naturalKey)}`;
+          seenJapaneseByScope.add(japaneseScopeKey);
+          const rawKey = q.sourceKey || `pregenerated::${hashCode(naturalKey)}`;
+          const key = ensureGeneratedLevelKey(rawKey, level);
           rows.push({
             ...q,
             key,
-            id: q.id || key,
+            id: key,
             grade,
             unit,
             level,
@@ -1448,6 +1475,10 @@ function startGame() {
     }
   } else {
     state.questions = createQuestionSet(state.selectedCups, [...state.selectedUnits], state.selectedLevel);
+    if (state.questions.length === 0) {
+      showToastInHint("この条件で未使用の日本語文がなくなりました。別の単元・難易度を選んでください。");
+      return;
+    }
   }
 
   showScreen("gameScreen");
@@ -1473,19 +1504,49 @@ function resetGameState() {
 function createQuestionSet(count, units, level) {
   const unitPool = units.length ? units : GRAMMAR_UNITS[state.selectedGrade];
   const result = [];
-  const usedKeys = new Set();
-  let safeGuard = 0;
+  const usedQuestionKeys = new Set();
+  const usedJapaneseKeys = getUsedJapaneseKeySet();
+  const sessionJapaneseKeys = new Set();
 
-  while (result.length < count && safeGuard < count * 80) {
+  const acceptQuestion = (rawQuestion) => {
+    if (!rawQuestion) return false;
+    const question = applyEditedQuestionOverride(rawQuestion);
+    if (!isJapaneseQuestionUsable(question)) return false;
+
+    const japaneseKey = normalizeJapaneseKey(question.jp);
+    const questionKey = `${normalize(question.fullSentence)}|${normalize(question.blankSentence)}|${normalize(question.blankAnswer)}`;
+    if (!japaneseKey || usedJapaneseKeys.has(japaneseKey) || sessionJapaneseKeys.has(japaneseKey)) return false;
+    if (usedQuestionKeys.has(questionKey)) return false;
+
+    usedJapaneseKeys.add(japaneseKey);
+    sessionJapaneseKeys.add(japaneseKey);
+    usedQuestionKeys.add(questionKey);
+    result.push(question);
+    return true;
+  };
+
+  // ホーム画面で事前生成した候補を先に利用する。未使用の日本語文だけを採用する。
+  const preGeneratedCandidates = shuffle((progress.preGeneratedBank || []).filter(item => {
+    const unitOk = unitPool.includes(item.unit);
+    const levelOk = String(item.levelScope || item.level || "small") === level;
+    return unitOk && levelOk;
+  }));
+  for (const candidate of preGeneratedCandidates) {
+    if (result.length >= count) break;
+    acceptQuestion(candidate);
+  }
+
+  let safeGuard = 0;
+  while (result.length < count && safeGuard < count * 240) {
     safeGuard++;
     const unit = pick(unitPool);
     const grade = findGradeByUnit(unit) || state.selectedGrade;
-    const question = generateQuestion(unit, grade, level);
-    const key = `${question.fullSentence}|${question.blankSentence}|${question.blankAnswer}`;
-    if (usedKeys.has(key) && safeGuard < count * 50) continue;
-    usedKeys.add(key);
-    result.push(question);
+    acceptQuestion(generateQuestion(unit, grade, level));
   }
+
+  // 一度出題候補に採用した日本語文は、途中終了した場合も再生成しない。
+  result.forEach(question => registerUsedJapaneseSentence(question.jp));
+  saveProgress();
 
   return shuffle(result).slice(0, count);
 }
@@ -26213,7 +26274,7 @@ const EXPANDED_QUESTION_BANK = {
   ],
   "仮定法": [
     {
-      "jp": "もし私があなたなら、もっと早く出発します。",
+      "jp": "もし私があなたなら、もっと早く出発するでしょう。",
       "en": "If I were you, I would leave earlier.",
       "blank": "___ I ___ you, I would leave earlier.",
       "answer": "If were",
@@ -26230,7 +26291,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし空を飛べたら、世界中を旅したいです。",
+      "jp": "もし空を飛べたら、世界中を旅するのに。",
       "en": "If I could fly, I would travel around the world.",
       "blank": "If I ___ fly, I ___ travel around the world.",
       "answer": "could would",
@@ -26315,7 +26376,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし私が先生なら、毎日小テストをします。",
+      "jp": "もし私が先生なら、毎日小テストをするでしょう。",
       "en": "If I were a teacher, I would give a quiz every day.",
       "blank": "___ I ___ a teacher, I would give a quiz every day.",
       "answer": "If were",
@@ -26330,7 +26391,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし私がもっと時間を持っていたら、本を読むのに。",
+      "jp": "もし私にもっと時間があれば、本を読むのに。",
       "en": "If I had more time, I would read books.",
       "blank": "If I ___ more time, I ___ read books.",
       "answer": "had would",
@@ -26345,7 +26406,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし英語を話せたら、外国の人と話したいです。",
+      "jp": "もし英語を話せたら、外国の人と話すのに。",
       "en": "If I could speak English, I would talk with foreign people.",
       "blank": "If I ___ speak English, I ___ talk with foreign people.",
       "answer": "could would",
@@ -26435,7 +26496,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし私があなたなら、もっと早く出発します。",
+      "jp": "もし私があなたなら、もっと早く出発するでしょう。",
       "en": "If I were you, I would leave earlier.",
       "blank": "If I ___ you, I would leave earlier.",
       "answer": "were",
@@ -26452,7 +26513,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし空を飛べたら、世界中を旅したいです。",
+      "jp": "もし空を飛べたら、世界中を旅するのに。",
       "en": "If I could fly, I would travel around the world.",
       "blank": "If I could fly, I ___ travel around the world.",
       "answer": "would",
@@ -26537,7 +26598,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし私が先生なら、毎日小テストをします。",
+      "jp": "もし私が先生なら、毎日小テストをするでしょう。",
       "en": "If I were a teacher, I would give a quiz every day.",
       "blank": "If I ___ a teacher, I would give a quiz every day.",
       "answer": "were",
@@ -26552,7 +26613,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし私がもっと時間を持っていたら、本を読むのに。",
+      "jp": "もし私にもっと時間があれば、本を読むのに。",
       "en": "If I had more time, I would read books.",
       "blank": "If I had more time, I ___ read books.",
       "answer": "would",
@@ -26567,7 +26628,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし英語を話せたら、外国の人と話したいです。",
+      "jp": "もし英語を話せたら、外国の人と話すのに。",
       "en": "If I could speak English, I would talk with foreign people.",
       "blank": "If I could speak English, I ___ talk with foreign people.",
       "answer": "would",
@@ -26657,7 +26718,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし私があなたなら、もっと早く出発します。",
+      "jp": "もし私があなたなら、もっと早く出発するでしょう。",
       "en": "If I were you, I would leave earlier.",
       "blank": "___ I were you, I would leave earlier.",
       "answer": "If",
@@ -26674,7 +26735,7 @@ const EXPANDED_QUESTION_BANK = {
       "explanation": "仮定法では、現実とは違うことや願いを、過去形を使って表します。"
     },
     {
-      "jp": "もし空を飛べたら、世界中を旅したいです。",
+      "jp": "もし空を飛べたら、世界中を旅するのに。",
       "en": "If I could fly, I would travel around the world.",
       "blank": "___ I could fly, I would travel around the world.",
       "answer": "If",
@@ -26719,8 +26780,8 @@ const EXPANDED_QUESTION_BANK = {
     ["あなたは1年2組ですか。", "Are you in 1-2?", "___ ___ in 1-2?", "Are you"],
     ["あなたは生徒ですか。", "Are you a student?", "___ ___ a student?", "Are you"]
   ].forEach(x => add("be動詞の文①", x[0], x[1], x[2], x[3], ["Are", "you", "I", "am", "is", "are"], be1));
-  add("be動詞の文①", "はい、そうです。", "Yes, I am.", "Yes, ___ ___.", "I am", ["I", "you", "am", "are"], be1);
-  add("be動詞の文①", "いいえ、そうではありません。", "No, I am not.", "No, ___ ___ ___.", "I am not", ["I", "you", "am", "are", "not"], be1);
+  add("be動詞の文①", "『あなたは中学生ですか』―『はい、そうです。』", "Yes, I am.", "Yes, ___ ___.", "I am", ["I", "you", "am", "are"], be1);
+  add("be動詞の文①", "『あなたは先生ですか』―『いいえ、違います。』", "No, I am not.", "No, ___ ___ ___.", "I am not", ["I", "you", "am", "are", "not"], be1);
   [
     ["私は英語の先生ではありません。", "I'm not an English teacher.", "___ ___ an English teacher.", "I'm not"],
     ["私は生徒ではありません。", "I'm not a student.", "___ ___ a student.", "I'm not"],
@@ -26748,8 +26809,8 @@ const EXPANDED_QUESTION_BANK = {
     ["あなたは音楽が好きですか。", "Do you like music?", "___ ___ ___ music?", "Do you like"],
     ["あなたは本を読みますか。", "Do you read books?", "___ ___ ___ books?", "Do you read"]
   ].forEach(x => add("一般動詞の文①", x[0], x[1], x[2], x[3], ["Do", "you", "play", "study", "have", "like", "read", "Does"], gen1));
-  add("一般動詞の文①", "はい、します。", "Yes, I do.", "Yes, ___ ___.", "I do", ["I", "you", "do", "does"], gen1);
-  add("一般動詞の文①", "いいえ、しません。", "No, I don't.", "No, ___ ___.", "I don't", ["I", "you", "don't", "do"], gen1);
+  add("一般動詞の文①", "『あなたはサッカーをしますか』―『はい、します。』", "Yes, I do.", "Yes, ___ ___.", "I do", ["I", "you", "do", "does"], gen1);
+  add("一般動詞の文①", "『あなたは毎日走りますか』―『いいえ、走りません。』", "No, I don't.", "No, ___ ___.", "I don't", ["I", "you", "don't", "do"], gen1);
   [
     ["私はサッカーをしません。", "I don't play soccer.", "I ___ ___ soccer.", "don't play"],
     ["私たちは毎日英語を勉強しません。", "We don't study English every day.", "We ___ ___ English every day.", "don't study"],
@@ -26777,10 +26838,10 @@ const EXPANDED_QUESTION_BANK = {
     ["トムはあなたの友達ですか。", "Is Tom your friend?", "___ ___ your friend?", "Is Tom"],
     ["サラは生徒ですか。", "Is Sara a student?", "___ ___ a student?", "Is Sara"]
   ].forEach(x => add("be動詞の文②", x[0], x[1], x[2], x[3], ["Is", "he", "she", "this", "that", "Tom", "Sara", "are"], be2));
-  add("be動詞の文②", "はい、そうです。", "Yes, he is.", "Yes, ___ ___.", "he is", ["he", "she", "it", "is", "are"], be2);
-  add("be動詞の文②", "いいえ、そうではありません。", "No, she isn't.", "No, ___ ___.", "she isn't", ["he", "she", "it", "isn't", "is"], be2);
-  add("be動詞の文②", "はい、そうです。", "Yes, it is.", "Yes, ___ ___.", "it is", ["it", "this", "that", "is", "are"], be2);
-  add("be動詞の文②", "いいえ、そうではありません。", "No, it isn't.", "No, ___ ___.", "it isn't", ["it", "this", "that", "isn't", "is"], be2);
+  add("be動詞の文②", "『彼はあなたのお兄さんですか』―『はい、そうです。』", "Yes, he is.", "Yes, ___ ___.", "he is", ["he", "she", "it", "is", "are"], be2);
+  add("be動詞の文②", "『彼女は先生ですか』―『いいえ、違います。』", "No, she isn't.", "No, ___ ___.", "she isn't", ["he", "she", "it", "isn't", "is"], be2);
+  add("be動詞の文②", "『これはあなたの本ですか』―『はい、そうです。』", "Yes, it is.", "Yes, ___ ___.", "it is", ["it", "this", "that", "is", "are"], be2);
+  add("be動詞の文②", "『あれはあなたのかばんですか』―『いいえ、違います。』", "No, it isn't.", "No, ___ ___.", "it isn't", ["it", "this", "that", "isn't", "is"], be2);
   [
     ["彼は私の兄ではありません。", "He is not my brother.", "He ___ ___ my brother.", "is not"],
     ["彼女は私の先生ではありません。", "She is not my teacher.", "She ___ ___ my teacher.", "is not"],
@@ -26807,8 +26868,8 @@ const EXPANDED_QUESTION_BANK = {
     ["彼女は夕食後にテレビを見ますか。", "Does she watch TV after dinner?", "___ ___ ___ TV after dinner?", "Does she watch"],
     ["トムは学校へ行きますか。", "Does Tom go to school?", "___ ___ ___ to school?", "Does Tom go"]
   ].forEach(x => add("一般動詞の文②", x[0], x[1], x[2], x[3], ["Does", "he", "she", "Tom", "play", "like", "study", "watch", "go", "plays", "likes", "Do"], gen2));
-  add("一般動詞の文②", "はい、します。", "Yes, he does.", "Yes, ___ ___.", "he does", ["he", "she", "does", "do"], gen2);
-  add("一般動詞の文②", "いいえ、しません。", "No, she doesn't.", "No, ___ ___.", "she doesn't", ["he", "she", "doesn't", "does"], gen2);
+  add("一般動詞の文②", "『彼はサッカーをしますか』―『はい、します。』", "Yes, he does.", "Yes, ___ ___.", "he does", ["he", "she", "does", "do"], gen2);
+  add("一般動詞の文②", "『彼女は毎日走りますか』―『いいえ、走りません。』", "No, she doesn't.", "No, ___ ___.", "she doesn't", ["he", "she", "doesn't", "does"], gen2);
   [
     ["彼はサッカーをしません。", "He does not play soccer.", "He ___ ___ ___ soccer.", "does not play"],
     ["彼女は音楽が好きではありません。", "She doesn't like music.", "She ___ ___ music.", "doesn't like"],
@@ -26885,8 +26946,8 @@ const EXPANDED_QUESTION_BANK = {
     ["彼らはピアノを弾くことができます。", "They can play the piano.", "They ___ ___ the piano.", "can play"],
     ["あなたは英語を話すことができますか。", "Can you speak English?", "___ ___ ___ English?", "Can you speak"],
     ["彼女はピアノを弾くことができますか。", "Can she play the piano?", "___ ___ ___ the piano?", "Can she play"],
-    ["はい、できます。", "Yes, I can.", "Yes, ___ ___.", "I can"],
-    ["いいえ、できません。", "No, she can't.", "No, ___ ___.", "she can't"],
+    ["『あなたは英語を話せますか』―『はい、話せます。』", "Yes, I can.", "Yes, ___ ___.", "I can"],
+    ["『彼女はピアノを弾けますか』―『いいえ、弾けません。』", "No, she can't.", "No, ___ ___.", "she can't"],
     ["私は速く走ることができません。", "I can't run fast.", "I ___ ___ fast.", "can't run"],
     ["彼は英語を話すことができません。", "He can't speak English.", "He ___ ___ English.", "can't speak"]
   ].forEach(x => add("基本表現の広がり①", x[0], x[1], x[2], x[3], ["can", "can't", "Can", "I", "you", "she", "run", "speak", "play", "cans"], can));
@@ -26982,7 +27043,9 @@ function generateQuestion(unit, grade, level) {
   if (isTeacherUnitSelection(unit)) return makeTeacherAddedQuestion(level, getTeacherUnitName(unit));
   if (unit === TEACHER_UNIT_NAME) return makeTeacherAddedQuestion(level);
   const expandedQuestion = makeExpandedBankQuestion(unit, grade, level);
-  if (expandedQuestion) return expandedQuestion;
+  // 固定例だけを返し続けると文章の種類が頭打ちになるため、
+  // お手本問題と組み合わせ生成を混ぜる。未対応単元では最後に固定例へ戻る。
+  if (expandedQuestion && Math.random() < 0.58) return expandedQuestion;
   if (unit === "be動詞のまとめ") {
     return generateQuestion(pick(["be動詞の文①", "be動詞の文②"]), grade, level);
   }
@@ -27002,7 +27065,7 @@ function generateQuestion(unit, grade, level) {
   if (unit === "疑問詞を使った疑問文") return makeWhQuestion(unit, grade, level, pick(["what", "who", "when", "where"]));
   if (unit === "基本表現の広がり①") return pick([makeImperativeQuestion, (u,g,l)=>makeModalQuestion(u,g,l,"can")])(unit, grade, level);
   if (unit === "存在構文") return makeThereIsQuestion(unit, grade, level);
-  if (unit === "方法をたずねる文") return makeWhQuestion(unit, grade, level, pick(["how", "what"]));
+  if (unit === "方法をたずねる文") return makeMethodQuestion(unit, grade, level);
   if (unit === "過去形の基本") return pick([makePastVerbQuestion, makePastBeQuestion])(unit, grade, level);
   if (unit === "過去・進行形の発展") return pick([makePastBeQuestion, (u,g,l)=>makeProgressiveQuestion(u,g,l,"past")])(unit, grade, level);
   if (unit === "接続詞 when" || unit === "接続詞 if" || unit === "接続詞と文をつなぐ表現") return makeConjunctionQuestion(unit, grade, level);
@@ -27082,13 +27145,38 @@ function generateQuestion(unit, grade, level) {
   if (unit.includes("現在分詞") || unit.includes("過去分詞")) return makeParticipleQuestion(unit, grade, level);
   if (unit.includes("主語＋動詞")) return makePostModifierQuestion(unit, grade, level);
   if (unit.includes("関係代名詞")) return makeRelativeQuestion(unit, grade, level);
+  if (expandedQuestion) return expandedQuestion;
   return makeFallbackQuestion(unit, grade, level);
 }
 
 
 
+function normalizeJapaneseKey(text) {
+  return String(text || "")
+    .normalize("NFKC")
+    .replace(/[\s\u3000、。,.!?！？「」『』（）()・:：;；…〜～ー―-]/g, "")
+    .trim();
+}
+
+function getUsedJapaneseKeySet() {
+  const stored = Array.isArray(progress?.usedJapaneseSentences) ? progress.usedJapaneseSentences : [];
+  const answered = Array.isArray(progress?.history) ? progress.history.map(item => item?.jp || item?.japanese || "") : [];
+  return new Set([...stored, ...answered].map(normalizeJapaneseKey).filter(Boolean));
+}
+
+function registerUsedJapaneseSentence(text) {
+  const key = normalizeJapaneseKey(text);
+  if (!key) return;
+  if (!Array.isArray(progress.usedJapaneseSentences)) progress.usedJapaneseSentences = [];
+  if (!progress.usedJapaneseSentences.includes(key)) progress.usedJapaneseSentences.push(key);
+  if (progress.usedJapaneseSentences.length > USED_JAPANESE_HISTORY_LIMIT) {
+    progress.usedJapaneseSentences = progress.usedJapaneseSentences.slice(-USED_JAPANESE_HISTORY_LIMIT);
+  }
+}
+
 function sanitizeJapanese(text) {
-  return String(text)
+  return String(text || "")
+    .normalize("NFKC")
     .replace(/音楽を聞/g, "音楽を聴")
     .replace(/音楽を好きますか/g, "音楽を聴きますか")
     .replace(/音楽を好きます/g, "音楽を聴きます")
@@ -27097,14 +27185,132 @@ function sanitizeJapanese(text) {
     .replace(/音楽を好く/g, "音楽を聴く")
     .replace(/音楽を好みます/g, "音楽が好きです")
     .replace(/音楽を好みません/g, "音楽が好きではありません")
-    .replace(/音楽を聞/g, "音楽を聴")
     .replace(/どのようにして/g, "どうやって")
     .replace(/1つの本があります/g, "本が1冊あります")
     .replace(/1つの辞書があります/g, "辞書が1冊あります")
     .replace(/1つのノートがあります/g, "ノートが1冊あります")
     .replace(/1つのペンがあります/g, "ペンが1本あります")
     .replace(/1つの箱があります/g, "箱が1個あります")
-    .replace(/1つのリンゴがあります/g, "リンゴが1個あります");
+    .replace(/1つのリンゴがあります/g, "リンゴが1個あります")
+    .replace(/([0-9０-９]+)つの生徒/g, "生徒が$1人")
+    .replace(/([0-9０-９]+)つの人/g, "人が$1人")
+    .replace(/([0-9０-９]+)つの本/g, "本が$1冊")
+    .replace(/([0-9０-９]+)つのペン/g, "ペンが$1本")
+    .replace(/([0-9０-９]+)つの犬/g, "犬が$1匹")
+    .replace(/([0-9０-９]+)つの猫/g, "猫が$1匹")
+    .replace(/([0-9０-９]+)つの箱/g, "箱が$1個")
+    .replace(/犬を持っています/g, "犬を飼っています")
+    .replace(/犬を持っていません/g, "犬を飼っていません")
+    .replace(/朝食を持ちます/g, "朝食を食べます")
+    .replace(/朝ごはんを持ちます/g, "朝ごはんを食べます")
+    .replace(/ピアノをします/g, "ピアノを弾きます")
+    .replace(/ピアノをプレイします/g, "ピアノを弾きます")
+    .replace(/役に立つです/g, "役に立ちます")
+    .replace(/あなたは何を今していますか/g, "あなたは今、何をしていますか")
+    .replace(/(^|。)(私は|あなたは|彼は|彼女は|彼らは|私たちは|私の兄は|私の友達は)(今|昨日|明日|毎日|昨夜|先週|その時|そのとき)(?!、)/g, "$1$2$3、")
+    .replace(/その時/g, "そのとき")
+    .replace(/、+/g, "、")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function shouldUseConversationalJapanese(level, unit, text, mode = state?.selectedMode || "erande") {
+  const levelRatio = { small: 0, medium: 0.16, large: 0.34, extra: 0.40 }[level] || 0;
+  const modeMaximum = { erande: 0.50, narabete: 0.50, umete: 0.40, kakikiri: 0.30 }[mode] ?? 0.40;
+  const ratio = Math.min(levelRatio, modeMaximum);
+  if (!ratio || !text) return false;
+  if (/「|」|A「|B「/.test(text)) return false;
+  // 主語・単複・時制を判定する単元でも、主語自体は残したまま語尾だけ自然に崩す。
+  return Math.random() < ratio;
+}
+
+function toConversationalJapanese(text) {
+  let value = String(text || "");
+  const fixed = new Map([
+    ["あなたは今、何をしていますか。", "あなたは今、何をしているの？"],
+    ["私は今日、宿題を終えなければなりません。", "私は今日中に宿題を終わらせないといけません。"],
+    ["私は3年間ずっとここに住んでいます。", "私はここに住み始めて、もう3年になります。"],
+    ["ドアを開けてください。", "ドアを開けて。"],
+    ["ここで走ってはいけません。", "ここでは走らないで。"],
+    ["私を手伝ってくれますか。", "私を手伝ってもらえる？"],
+    ["ドアを開けてくれますか。", "ドアを開けてもらえる？"]
+  ]);
+  if (fixed.has(value)) return fixed.get(value);
+
+  value = value
+    .replace(/することができますか。$/, "できますか。")
+    .replace(/することができます。$/, "できます。")
+    .replace(/しなければなりません。$/, "しないといけません。")
+    .replace(/してはいけません。$/, "しないで。")
+    .replace(/ではありません。$/, "ではないです。")
+    .replace(/ではありませんか。$/, "ではないですか。")
+    .replace(/していますか。$/, "しているの？")
+    .replace(/しています。$/, "しているよ。")
+    .replace(/していません。$/, "していないよ。")
+    .replace(/でしたか。$/, "だったの？")
+    .replace(/でした。$/, "だったよ。")
+    .replace(/ですか。$/, "ですか？");
+
+  for (const verb of VOCAB.verbs || []) {
+    if (value.endsWith(`${verb.jpMasu}か。`)) value = `${value.slice(0, -(`${verb.jpMasu}か。`.length))}${verb.jpDict}の？`;
+    else if (value.endsWith(`${verb.jpMasu}。`)) value = `${value.slice(0, -(`${verb.jpMasu}。`.length))}${verb.jpDict}よ。`;
+    else if (value.endsWith(`${verb.jpNegative}。`)) value = `${value.slice(0, -(`${verb.jpNegative}。`.length))}${verb.jpNai}よ。`;
+  }
+  return value;
+}
+
+function applyJapaneseGenerationPolicy(text, context = {}) {
+  let value = sanitizeJapanese(text);
+  const english = String(context.fullSentence || "").trim();
+  const level = context.level || "small";
+  const unit = context.unit || "";
+
+  if (shouldUseConversationalJapanese(level, unit, value, context.mode)) {
+    value = sanitizeJapanese(toConversationalJapanese(value));
+  }
+
+  // 英文が疑問文なら日本語も疑問形に、平叙文なら句点で終える。
+  if (/\?$/.test(english)) {
+    value = value.replace(/[。.]$/, "");
+    if (!/[か?？]$/.test(value)) value += "か";
+    if (/か$/.test(value)) value += "。";
+  } else if (value && !/[。！？?』」]$/.test(value)) {
+    value += "。";
+  }
+
+  return sanitizeJapanese(value);
+}
+
+function japaneseQualityIssues(question) {
+  const jp = String(question?.jp || "").trim();
+  const issues = [];
+  if (!jp) issues.push("日本語文が空です");
+  const forbidden = [
+    /好きます|好きません|好きる|音楽をします/,
+    /役に立つです/,
+    /[0-9０-９]+つの(?:生徒|人)/,
+    /犬を持ってい|朝食を持ち|朝ごはんを持ち/,
+    /ピアノを(?:します|プレイします)/,
+    /何を[^。！？?]{0,16}を(?:勉強|読|見|聴|弾|使|手伝)/,
+    /ことを好き/,
+    /していることをしています/
+  ];
+  forbidden.forEach(pattern => {
+    if (pattern.test(jp)) issues.push(`不自然な表現: ${pattern}`);
+  });
+  if (jp.length > 120) issues.push("日本語文が長すぎます");
+  const english = String(question?.fullSentence || "");
+  const unit = String(question?.unit || "");
+  if (/\?$/.test(english) && !/[か?？][。』」]?$/u.test(jp)) issues.push("英文は疑問文ですが日本語が疑問形ではありません");
+  if (/\bnow\b/i.test(english) && !/(今|ちょうど今|今まさに)/.test(jp)) issues.push("now に対応する日本語がありません");
+  if (/\byesterday\b/i.test(english) && !/昨日/.test(jp)) issues.push("yesterday に対応する日本語がありません");
+  if (/\btomorrow\b/i.test(english) && !/明日/.test(jp)) issues.push("tomorrow に対応する日本語がありません");
+  if (unit === "現在進行形" && !/(今|ちょうど今|しているところ)/.test(jp)) issues.push("現在進行中だと分かる表現がありません");
+  return issues;
+}
+
+function isJapaneseQuestionUsable(question) {
+  return japaneseQualityIssues(question).length === 0;
 }
 
 function jpDo(verb) {
@@ -27302,7 +27508,7 @@ function baseQuestion({ unit, grade, level, jp, fullSentence, blankAnswer, expla
   const answerTokens = tokenize(blankAnswer);
   const rawSentence = blankSentence || fullSentence.replace(blankAnswer, answerTokens.map(() => "___").join(" "));
   const sentence = expandBlankSlotsForAnswer(rawSentence, blankAnswer);
-  const cleanJp = sanitizeJapanese(jp);
+  const cleanJp = applyJapaneseGenerationPolicy(jp, { unit, grade, level, fullSentence, mode: state?.selectedMode });
   const base = {
     id: `q-${hashCode(`${unit}|${cleanJp}|${fullSentence}|${Math.random()}`)}`,
     unit,
@@ -27315,8 +27521,13 @@ function baseQuestion({ unit, grade, level, jp, fullSentence, blankAnswer, expla
     choices: choices || [],
     explanation: teacherMade ? explanation : alignGeneratedExplanation(explanation, blankAnswer),
     teacherMade,
-    sourceKey
+    sourceKey,
+    japaneseRulesVersion: JAPANESE_RULES_VERSION,
+    japaneseQualityPassed: true,
+    japaneseQualityIssues: []
   };
+  base.japaneseQualityIssues = japaneseQualityIssues(base);
+  base.japaneseQualityPassed = base.japaneseQualityIssues.length === 0;
   const editedBase = teacherMade ? base : applyEditedQuestionOverride(base);
   const core = enforceCoreBlankPolicy(editedBase);
   core.blankSentence = expandBlankSlotsForAnswer(core.blankSentence, core.blankAnswer);
@@ -27335,7 +27546,7 @@ function alignGeneratedExplanation(explanation, answer) {
 
 function makeBeQuestion(unit, grade, level) {
   const options = [
-    { jp: "私は学生です。", en: "I am a student.", answer: "am", blank: "I ___ a student." },
+    { jp: "私は中学生です。", en: "I am a junior high school student.", answer: "am", blank: "I ___ a junior high school student." },
     { jp: "あなたは親切です。", en: "You are kind.", answer: "are", blank: "You ___ kind." },
     { jp: "彼は忙しいです。", en: "He is busy.", answer: "is", blank: "He ___ busy." },
     { jp: "彼女は私の友達です。", en: "She is my friend.", answer: "is", blank: "She ___ my friend." },
@@ -27385,7 +27596,17 @@ function makeBeQuestionForm(unit, grade, level) {
 }
 
 function makeGeneralVerbQuestion(unit, grade, level, form) {
-  const subject = pick(VOCAB.subjects.filter(s => s.en !== "I" || form !== "question"));
+  let subjectPool;
+  if (unit === "一般動詞の文①") {
+    subjectPool = form === "question"
+      ? VOCAB.subjects.filter(s => s.en === "you")
+      : VOCAB.subjects.filter(s => ["I", "you", "we"].includes(s.en));
+  } else if (unit === "一般動詞の文②") {
+    subjectPool = VOCAB.subjects.filter(s => ["he", "she", "my brother", "my friend"].includes(s.en));
+  } else {
+    subjectPool = VOCAB.subjects.filter(s => s.en !== "I" || form !== "question");
+  }
+  const subject = pick(subjectPool);
   const verb = pick(VOCAB.verbs.filter(v => v.base !== "visit"));
   const time = pick(VOCAB.times.filter(t => !["yesterday", "tomorrow"].includes(t.en)));
   const main = subject.type === "thirdSingle" ? verb.s : verb.base;
@@ -27544,6 +27765,45 @@ function makePronounQuestion(unit, grade, level) {
   });
 }
 
+function makeMethodQuestion(unit, grade, level) {
+  const items = [
+    { jp: "あなたはどうやって学校へ行きますか。", en: "How do you go to school?", blank: "___ ___ ___ ___ to school?", answer: "How do you go", choices: ["How", "do", "you", "go", "can", "What"] },
+    { jp: "あなたはどうやって英語を勉強しますか。", en: "How do you study English?", blank: "___ ___ ___ ___ English?", answer: "How do you study", choices: ["How", "do", "you", "study", "can", "What"] },
+    { jp: "あなたはどうやって駅まで来ますか。", en: "How do you come to the station?", blank: "___ ___ ___ ___ to the station?", answer: "How do you come", choices: ["How", "do", "you", "come", "go", "can"] },
+    { jp: "私はどうすればこの箱を開けられますか。", en: "How can I open this box?", blank: "___ ___ ___ ___ this box?", answer: "How can I open", choices: ["How", "can", "I", "open", "do", "you"] },
+    { jp: "私はどうすればこのペンを使えますか。", en: "How can I use this pen?", blank: "___ ___ ___ ___ this pen?", answer: "How can I use", choices: ["How", "can", "I", "use", "do", "you"] },
+    { jp: "私たちはどうすれば駅へ行けますか。", en: "How can we go to the station?", blank: "___ ___ ___ ___ to the station?", answer: "How can we go", choices: ["How", "can", "we", "go", "do", "you"] },
+    { jp: "私たちはどうすればこの問題を解けますか。", en: "How can we solve this problem?", blank: "___ ___ ___ ___ this problem?", answer: "How can we solve", choices: ["How", "can", "we", "solve", "do", "you"] },
+    { jp: "私を手伝ってもらえますか。", en: "Can you help me?", blank: "___ ___ ___ me?", answer: "Can you help", choices: ["Can", "you", "help", "How", "do"] },
+    { jp: "ドアを開けてもらえますか。", en: "Can you open the door?", blank: "___ ___ ___ the door?", answer: "Can you open", choices: ["Can", "you", "open", "How", "do"] },
+    { jp: "この漢字を読んでもらえますか。", en: "Can you read this kanji?", blank: "___ ___ ___ this kanji?", answer: "Can you read", choices: ["Can", "you", "read", "How", "do"] },
+    { jp: "このかばんを持ってもらえますか。", en: "Can you carry this bag?", blank: "___ ___ ___ this bag?", answer: "Can you carry", choices: ["Can", "you", "carry", "How", "do"] },
+    { jp: "もう一度説明してもらえますか。", en: "Can you explain it again?", blank: "___ ___ ___ it again?", answer: "Can you explain", choices: ["Can", "you", "explain", "How", "do"] },
+    { jp: "あなたはどうやって図書館へ行きますか。", en: "How do you go to the library?", blank: "___ ___ ___ ___ to the library?", answer: "How do you go", choices: ["How", "do", "you", "go", "can", "What"] },
+    { jp: "あなたはどうやってその単語を覚えますか。", en: "How do you remember the word?", blank: "___ ___ ___ ___ the word?", answer: "How do you remember", choices: ["How", "do", "you", "remember", "can", "What"] },
+    { jp: "あなたはどうやって昼食を作りますか。", en: "How do you make lunch?", blank: "___ ___ ___ ___ lunch?", answer: "How do you make", choices: ["How", "do", "you", "make", "can", "What"] },
+    { jp: "私はどうすれば図書館を見つけられますか。", en: "How can I find the library?", blank: "___ ___ ___ ___ the library?", answer: "How can I find", choices: ["How", "can", "I", "find", "do", "you"] },
+    { jp: "私はどうすればこの問題に答えられますか。", en: "How can I answer this question?", blank: "___ ___ ___ ___ this question?", answer: "How can I answer", choices: ["How", "can", "I", "answer", "do", "you"] },
+    { jp: "私たちはどうすれば英語を上達させられますか。", en: "How can we improve our English?", blank: "___ ___ ___ ___ our English?", answer: "How can we improve", choices: ["How", "can", "we", "improve", "do", "you"] },
+    { jp: "私たちはどうすればこの川を渡れますか。", en: "How can we cross this river?", blank: "___ ___ ___ ___ this river?", answer: "How can we cross", choices: ["How", "can", "we", "cross", "do", "you"] },
+    { jp: "この写真を見せてもらえますか。", en: "Can you show me this picture?", blank: "___ ___ ___ me this picture?", answer: "Can you show", choices: ["Can", "you", "show", "How", "do"] },
+    { jp: "駅までの道を教えてもらえますか。", en: "Can you tell me the way to the station?", blank: "___ ___ ___ me the way to the station?", answer: "Can you tell", choices: ["Can", "you", "tell", "How", "do"] },
+    { jp: "窓を閉めてもらえますか。", en: "Can you close the window?", blank: "___ ___ ___ the window?", answer: "Can you close", choices: ["Can", "you", "close", "How", "do"] },
+    { jp: "この文を読んでもらえますか。", en: "Can you read this sentence?", blank: "___ ___ ___ this sentence?", answer: "Can you read", choices: ["Can", "you", "read", "How", "do"] },
+    { jp: "名前をここに書いてもらえますか。", en: "Can you write your name here?", blank: "___ ___ ___ your name here?", answer: "Can you write", choices: ["Can", "you", "write", "How", "do"] }
+  ];
+  const item = pick(items);
+  return baseQuestion({
+    unit, grade, level,
+    jp: item.jp,
+    fullSentence: item.en,
+    blankSentence: item.blank,
+    blankAnswer: item.answer,
+    choices: item.choices,
+    explanation: "方法をたずねるときは How do you / How can I・we、依頼するときは Can you + 動詞の原形を使います。"
+  });
+}
+
 function makeProgressiveQuestion(unit, grade, level, tense) {
   const subject = pick(VOCAB.subjects);
   const verb = pick(VOCAB.verbs);
@@ -27553,7 +27813,7 @@ function makeProgressiveQuestion(unit, grade, level, tense) {
   const jpAction = tense === "past" ? jpTe(verb).replace("います", "いました") : jpTe(verb);
   return baseQuestion({
     unit, grade, level,
-    jp: `${subject.jp}${jpTime}${jpAction}。`,
+    jp: `${subject.jp}${jpTime}、${jpAction}。`,
     fullSentence: `${cap(subject.en)} ${be} ${verb.ing} ${verb.object.en} ${enTime}.`,
     blankSentence: `${cap(subject.en)} ___ ___ ${verb.object.en} ${enTime}.`,
     blankAnswer: `${be} ${verb.ing}`,
@@ -28002,7 +28262,7 @@ function makeSvocQuestion(unit, grade, level) {
 
 function makePresentPerfectQuestion(unit, grade, level, type) {
   if (type === "continuous") {
-    return baseQuestion({ unit, grade, level, jp: "私は3年間ここに住んでいます。", fullSentence: "I have lived here for three years.", blankSentence: "I ___ ___ here for three years.", blankAnswer: "have lived", choices: ["have", "has", "lived", "live", "for"], explanation: "現在完了の継続は have / has + 過去分詞で、for や since とよく使います。" });
+    return baseQuestion({ unit, grade, level, jp: "私は3年間ずっとここに住んでいます。", fullSentence: "I have lived here for three years.", blankSentence: "I ___ ___ here for three years.", blankAnswer: "have lived", choices: ["have", "has", "lived", "live", "for"], explanation: "現在完了の継続は have / has + 過去分詞で、for や since とよく使います。" });
   }
   if (type === "experience") {
     return baseQuestion({ unit, grade, level, jp: "私は東京へ行ったことがあります。", fullSentence: "I have been to Tokyo.", blankSentence: "I ___ ___ to Tokyo.", blankAnswer: "have been", choices: ["have", "has", "been", "went", "gone"], explanation: "経験用法では have been to で『〜へ行ったことがある』を表します。" });
@@ -28022,10 +28282,10 @@ function makeWhToQuestion(unit, grade, level) {
 
 function makeItForToQuestion(unit, grade, level) {
   const items = [
-    { jp: "私にとって英語を勉強することは大切です。", en: "It is important for me to study English.", blank: "It is important ___ ___ ___ study English.", answer: "for me to", choices: ["for", "me", "to", "I", "that"] },
-    { jp: "私にとってこの本を読むことは簡単です。", en: "It is easy for me to read this book.", blank: "It is easy ___ ___ ___ read this book.", answer: "for me to", choices: ["for", "me", "to", "I", "that"] },
-    { jp: "私にとって早く起きることは難しいです。", en: "It is difficult for me to get up early.", blank: "It is difficult ___ ___ ___ get up early.", answer: "for me to", choices: ["for", "me", "to", "I", "that"] },
-    { jp: "私たちにとって約束を守ることは必要です。", en: "It is necessary for us to keep promises.", blank: "It is necessary ___ ___ ___ keep promises.", answer: "for us to", choices: ["for", "us", "to", "we", "that"] }
+    { jp: "私にとって、英語を勉強することは大切です。", en: "It is important for me to study English.", blank: "It is important ___ ___ ___ study English.", answer: "for me to", choices: ["for", "me", "to", "I", "that"] },
+    { jp: "私にとって、この本を読むことは簡単です。", en: "It is easy for me to read this book.", blank: "It is easy ___ ___ ___ read this book.", answer: "for me to", choices: ["for", "me", "to", "I", "that"] },
+    { jp: "私にとって、早く起きることは難しいです。", en: "It is difficult for me to get up early.", blank: "It is difficult ___ ___ ___ get up early.", answer: "for me to", choices: ["for", "me", "to", "I", "that"] },
+    { jp: "私たちにとって、約束を守ることは必要です。", en: "It is necessary for us to keep promises.", blank: "It is necessary ___ ___ ___ keep promises.", answer: "for us to", choices: ["for", "us", "to", "we", "that"] }
   ];
   const item = pick(items);
   return baseQuestion({
@@ -28094,9 +28354,18 @@ function makeRelativeQuestion(unit, grade, level) {
 
 function makeSubjunctiveQuestion(unit, grade, level) {
   const items = [
-    { jp: "もし私があなたなら、もっと早く出発します。", en: "If I were you, I would leave earlier.", blank: "___ I ___ you, I would leave earlier.", answer: "If were", choices: ["If", "were", "was", "will", "would"] },
-    { jp: "もし空を飛べたら、世界中を旅したいです。", en: "If I could fly, I would travel around the world.", blank: "If I ___ fly, I ___ travel around the world.", answer: "could would", choices: ["could", "can", "would", "will", "travel"] },
-    { jp: "英語をもっと上手に話せたらいいのに。", en: "I wish I could speak English better.", blank: "I wish I ___ speak English better.", answer: "could", choices: ["could", "can", "will", "would"] }
+    { jp: "もし私があなたなら、もっと早く出発するでしょう。", en: "If I were you, I would leave earlier.", blank: "___ I ___ you, I would leave earlier.", answer: "If were", choices: ["If", "were", "was", "will", "would"] },
+    { jp: "もし私が鳥なら、空を飛ぶのに。", en: "If I were a bird, I would fly in the sky.", blank: "If I ___ a bird, I ___ fly in the sky.", answer: "were would", choices: ["were", "was", "would", "will", "could"] },
+    { jp: "もし私が先生なら、生徒をもっと励ますでしょう。", en: "If I were a teacher, I would encourage my students more.", blank: "If I ___ a teacher, I ___ encourage my students more.", answer: "were would", choices: ["were", "was", "would", "will", "can"] },
+    { jp: "もし空を飛べたら、世界中を旅するのに。", en: "If I could fly, I would travel around the world.", blank: "If I ___ fly, I ___ travel around the world.", answer: "could would", choices: ["could", "can", "would", "will", "travel"] },
+    { jp: "もし英語を上手に話せたら、海外で働くのに。", en: "If I could speak English well, I would work abroad.", blank: "If I ___ speak English well, I ___ work abroad.", answer: "could would", choices: ["could", "can", "would", "will", "work"] },
+    { jp: "もしもっと速く走れたら、その試合に出るのに。", en: "If I could run faster, I would join the race.", blank: "If I ___ run faster, I ___ join the race.", answer: "could would", choices: ["could", "can", "would", "will", "run"] },
+    { jp: "もし時間がもっとあれば、その本を読むのに。", en: "If I had more time, I would read the book.", blank: "If I ___ more time, I ___ read the book.", answer: "had would", choices: ["had", "have", "would", "will", "read"] },
+    { jp: "英語をもっと上手に話せたらいいのに。", en: "I wish I could speak English better.", blank: "I wish I ___ speak English better.", answer: "could", choices: ["could", "can", "will", "would"] },
+    { jp: "私もあなたと一緒に行けたらいいのに。", en: "I wish I could go with you.", blank: "I wish I ___ go with you.", answer: "could", choices: ["could", "can", "will", "would"] },
+    { jp: "ピアノを弾けたらいいのに。", en: "I wish I could play the piano.", blank: "I wish I ___ play the piano.", answer: "could", choices: ["could", "can", "will", "would"] },
+    { jp: "もっと速く走れたらいいのに。", en: "I wish I could run faster.", blank: "I wish I ___ run faster.", answer: "could", choices: ["could", "can", "will", "would"] },
+    { jp: "フランス語を話せたらいいのに。", en: "I wish I could speak French.", blank: "I wish I ___ speak French.", answer: "could", choices: ["could", "can", "will", "would"] }
   ];
   const item = pick(items);
   return baseQuestion({ unit, grade, level, jp: item.jp, fullSentence: item.en, blankSentence: item.blank, blankAnswer: item.answer, choices: item.choices, explanation: "仮定法では、現実とは違うことや実現が難しい願いを、If I were... / If I could... / I wish I could... などで表します。" });
