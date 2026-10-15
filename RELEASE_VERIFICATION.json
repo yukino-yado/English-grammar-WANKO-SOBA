@@ -1,0 +1,36 @@
+{
+  "release": "3.21",
+  "source_directory": "wanko_v321_base_recovery",
+  "checked_at_utc": "2026-10-02T13:00:44Z",
+  "javascript_syntax_checks": [
+    {
+      "file": "api/teacher-package.js",
+      "syntax": "passed",
+      "message": ""
+    },
+    {
+      "file": "question-editor-data.js",
+      "syntax": "passed",
+      "message": ""
+    },
+    {
+      "file": "question-editor.js",
+      "syntax": "passed",
+      "message": ""
+    },
+    {
+      "file": "script.js",
+      "syntax": "passed",
+      "message": ""
+    },
+    {
+      "file": "teacher.js",
+      "syntax": "passed",
+      "message": ""
+    }
+  ],
+  "changes_since_3_20": [],
+  "existing_test_reports": [],
+  "live_vercel_deployment_tested": false,
+  "production_data_modified": false
+}
