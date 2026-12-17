@@ -7,11 +7,11 @@
   <meta name="application-name" content="英文法わんこそば" />
   <meta name="apple-mobile-web-app-title" content="英文法わんこそば" />
   <meta name="theme-color" content="#f7b52c" />
-  <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -21,7 +21,7 @@
   <main class="app-shell">
     <header class="hero">
       <div class="hero-brand">
-        <img class="app-logo" src="/icons/icon-192.png" alt="英文法わんこそばアイコン" />
+        <img class="app-logo" src="icons/icon-192.png" alt="英文法わんこそばアイコン" />
         <div>
           <p class="shop-label">文法そば処</p>
           <h1>英文法わんこそば</h1>
@@ -92,7 +92,7 @@
               <span class="badge">三</span>
               <div>
                 <h2>そばの量</h2>
-                <p>文法の難しさを選びます。</p>
+                <p>単元はそのまま、使う語彙のレベルを選べます。級は目安です。</p>
               </div>
             </div>
             <div class="level-grid" id="levelButtons"></div>
@@ -164,6 +164,7 @@
         <section class="question-panel">
           <p class="mini-label" id="questionMeta"></p>
           <h2 id="jpQuestion">日本語</h2>
+          <p id="grammarHint" class="grammar-hint" hidden></p>
           <div id="englishPrompt" class="english-prompt"></div>
           <div id="answerArea" class="answer-area"></div>
           <div id="controlArea" class="control-area"></div>
@@ -206,6 +207,7 @@
     <div id="modalBody" class="modal-body"></div>
   </dialog>
 
+  <script src="generator.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

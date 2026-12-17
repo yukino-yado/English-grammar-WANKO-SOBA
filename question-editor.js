@@ -48,7 +48,7 @@ function init() {
   populateFilters();
   bindEvents();
   clearEditorResults();
-  loadCloudPackage();
+  loadCloudPackage().finally(()=>{opened=true;});
 }
 
 function loadPackage() {
@@ -117,11 +117,6 @@ function getCloudPackagePayload(payload) {
   return normalizePackage(payload && payload.package ? payload.package : payload);
 }
 
-function packageTime(pkg) {
-  const time = Date.parse(pkg?.updatedAt || "");
-  return Number.isFinite(time) ? time : 0;
-}
-
 function packageHasContent(pkg) {
   return Boolean(
     Object.keys(pkg?.menuOverrides || {}).length ||
@@ -130,113 +125,95 @@ function packageHasContent(pkg) {
   );
 }
 
-function mergeTeacherPackages(localPkg, cloudPkg) {
-  const local = normalizePackage(localPkg || {});
-  const cloud = normalizePackage(cloudPkg || {});
-  const localTime = packageTime(local);
-  const cloudTime = packageTime(cloud);
-  const preferCloud = cloudTime >= localTime;
-
-  const questionMap = new Map();
-  const putQuestion = (q) => {
-    if (!q || typeof q !== "object") return;
-    const key = String(q.id || q.key || q.fullSentence || JSON.stringify(q));
-    questionMap.set(key, q);
-  };
-  (preferCloud ? local.questions : cloud.questions).forEach(putQuestion);
-  (preferCloud ? cloud.questions : local.questions).forEach(putQuestion);
-
-  const editMap = new Map();
-  [...(local.editedQuestions || []), ...(cloud.editedQuestions || [])].forEach(item => {
-    const normalized = normalizeEdit(item);
-    if (!normalized) return;
-    const current = editMap.get(normalized.key);
-    if (!current || packageTime(normalized) >= packageTime(current)) editMap.set(normalized.key, normalized);
-  });
-
-  const latest = Math.max(localTime, cloudTime, 0);
-  return normalizePackage({
-    version: 3,
-    updatedAt: latest ? new Date(latest).toISOString() : null,
-    menuOverrides: preferCloud ? { ...local.menuOverrides, ...cloud.menuOverrides } : { ...cloud.menuOverrides, ...local.menuOverrides },
-    questions: [...questionMap.values()],
-    editedQuestions: [...editMap.values()]
-  });
-}
-
-async function responseErrorMessage(response) {
-  try {
-    const data = await response.json();
-    return [data.message, data.detail, data.code].filter(Boolean).join(" / ") || `HTTP ${response.status}`;
-  } catch (_) {
-    try {
-      const text = await response.text();
-      return text || `HTTP ${response.status}`;
-    } catch (__) {
-      return `HTTP ${response.status}`;
-    }
-  }
-}
-
 function setSharedStatus(message, isError = false) {
   sharedStatusText = message;
   sharedStatusError = isError;
   showMessage(message);
 }
 
+function refreshLoadedView(){
+    if (!$(".editor-question-card.changed")) {if (hasSearched)renderList();else clearEditorResults();}
+}
+// URLを知っている利用者が共同で編集する。データを読み込んだ版を基に保存し、衝突時は上書きしない。
+let sharedTime = null, saveRunning = false, dirtyVersion = 0;
+const offline = location.protocol==="file:";
+const pendingKey="wanko:unsent";
 async function loadCloudPackage() {
-  if (loadingSharedData) return;
-  loadingSharedData = true;
+  if(offline){setSharedStatus("このブラウザに保存します。別の端末への共有には公開先から開いてください。");return;}
+  if(loadingSharedData||saveRunning)return;
+  loadingSharedData=true;
+  const version=dirtyVersion, before=localStorage.getItem(TEACHER_PACKAGE_KEY);
   try {
-    const localBeforeLoad = normalizePackage(teacherPackage);
-    const response = await fetch(`${TEACHER_CLOUD_ENDPOINT}?t=${Date.now()}`, { cache: "no-store" });
-    if (!response.ok) throw new Error(await responseErrorMessage(response));
-    const data = await response.json();
-    const cloudPackage = getCloudPackagePayload(data);
-    const merged = mergeTeacherPackages(localBeforeLoad, cloudPackage);
-    const shouldBackUpLocal = packageHasContent(localBeforeLoad) && packageTime(localBeforeLoad) > packageTime(cloudPackage);
-    teacherPackage = merged;
-    localStorage.setItem(TEACHER_PACKAGE_KEY, JSON.stringify(teacherPackage));
-    const countText = `追加${teacherPackage.questions.length}件・編集${teacherPackage.editedQuestions.length}件`;
-    const dateText = teacherPackage.updatedAt ? new Date(teacherPackage.updatedAt).toLocaleString("ja-JP") : "未保存";
-    setSharedStatus(`共有データ読込OK：${countText} / 最終更新 ${dateText}`, false);
-    if (hasSearched) renderList();
-    else clearEditorResults();
-    if (shouldBackUpLocal) queueCloudSave();
-  } catch (error) {
-    console.warn("共有データの読み込みに失敗しました。", error);
-    setSharedStatus(`共有データ読込NG：${error.message || error}`, true);
-  } finally {
-    loadingSharedData = false;
-  }
-}
-
-function queueCloudSave() {
-  window.clearTimeout(cloudSaveTimer);
-  cloudSaveTimer = window.setTimeout(saveCloudPackage, 500);
-}
-
-async function saveCloudPackage() {
-  try {
-    const response = await fetch(TEACHER_CLOUD_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ package: teacherPackage })
-    });
-    if (!response.ok) throw new Error(await responseErrorMessage(response));
-    const result = await response.json();
-    if (result && result.package) {
-      teacherPackage = normalizePackage(result.package);
-      localStorage.setItem(TEACHER_PACKAGE_KEY, JSON.stringify(teacherPackage));
+    const r=await fetch(TEACHER_CLOUD_ENDPOINT+"?t="+Date.now(),{cache:"no-store"});
+    if(!r.ok)throw Error("読み込みに失敗しました。");
+    const data=await r.json();
+    const remote=getCloudPackagePayload(data);
+    if(version!==dirtyVersion||before!==localStorage.getItem(TEACHER_PACKAGE_KEY))return;
+    const pending=localStorage.getItem(pendingKey);
+    if(pending){
+      sharedTime=JSON.parse(pending).base;
+      if(sharedTime!==remote.updatedAt){
+        if(!hasSearchedLocally() || !confirm("共有先に新しい変更があります。この端末の未送信分は「配布用データを作る」で保存できます。未送信分を破棄し、共有先を読み込みますか。")){
+          setSharedStatus("別の編集があります。未送信分を端末に残しました。配布用データで控えを作り、共有データを再読み込みしてください。",true);
+          return;
+        }
+        localStorage.removeItem(pendingKey);
+      } else {setSharedStatus("未送信の編集を再度保存します。");queueCloudSave();return;}
     }
-    const countText = `追加${teacherPackage.questions.length}件・編集${teacherPackage.editedQuestions.length}件`;
-    const dateText = teacherPackage.updatedAt ? new Date(teacherPackage.updatedAt).toLocaleString("ja-JP") : "未保存";
-    setSharedStatus(`共有データ保存OK：${countText} / 最終更新 ${dateText}`, false);
-  } catch (error) {
-    console.warn("共有データの保存に失敗しました。", error);
-    setSharedStatus(`共有データ保存NG：${error.message || error}`, true);
+    sharedTime=remote.updatedAt;
+    if(!remote.updatedAt && packageHasContent(teacherPackage)){
+      setSharedStatus("共有先は空です。この端末の内容を保持しています。");return;
+    }
+    teacherPackage=remote;
+    localStorage.setItem(TEACHER_PACKAGE_KEY,JSON.stringify(remote));
+    setSharedStatus(`共有データを読み込みました。追加 ${remote.questions.length} 件、編集 ${remote.editedQuestions.length} 件${remote.updatedAt?"　"+new Date(remote.updatedAt).toLocaleString("ja-JP"):""}`);
+    refreshLoadedView();
+  }catch(error){
+    setSharedStatus("共有先に接続できません。このブラウザの保存データを使います。",true);
+  }finally{loadingSharedData=false;}
+}
+let opened=false;
+function hasSearchedLocally(){return opened;}
+function queueCloudSave(){
+  if(offline){setSharedStatus("このブラウザに保存しました。端末間の共有はオフです。");return;}
+  dirtyVersion++;
+  localStorage.setItem(pendingKey,JSON.stringify({base:sharedTime}));
+  window.clearTimeout(cloudSaveTimer);
+  cloudSaveTimer=window.setTimeout(saveCloudPackage,60);
+}
+async function saveCloudPackage(){
+  if(saveRunning)return;
+  saveRunning=true;
+  const version=dirtyVersion;
+  try{
+    const response=await fetch(TEACHER_CLOUD_ENDPOINT,{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({package:teacherPackage,expectedUpdatedAt:sharedTime})
+    });
+    if(response.status===409){
+      setSharedStatus("別の人が先に保存しました。この端末の変更は未送信です。控えを作って共有データを再読み込みしてください。",true);
+      return;
+    }
+    if(!response.ok)throw Error("共有保存失敗");
+    const result=await response.json();
+    if(!result.package?.updatedAt)throw Error("保存結果を確認できません。");
+    sharedTime=result.package.updatedAt;
+    if(version===dirtyVersion){
+      teacherPackage=normalizePackage(result.package);
+      localStorage.setItem(TEACHER_PACKAGE_KEY,JSON.stringify(teacherPackage));
+      localStorage.removeItem(pendingKey);
+      setSharedStatus(`共有先に保存しました。編集 ${teacherPackage.editedQuestions.length} 件　${new Date(sharedTime).toLocaleString("ja-JP")}`);
+    }else{
+      localStorage.setItem(pendingKey,JSON.stringify({base:sharedTime}));
+    }
+  }catch(error){
+    setSharedStatus("この端末に保存しました。共有先への送信は未完了です。再読み込みで再試行します。",true);
+  }finally{
+    saveRunning=false;
+    if(version!==dirtyVersion)queueCloudSave();
   }
 }
+
 
 function populateFilters() {
   $("#editorGrade").innerHTML = [1, 2, 3].map(grade => `<option value="${grade}">中${grade}</option>`).join("");
@@ -244,6 +221,19 @@ function populateFilters() {
 }
 
 function bindEvents() {
+  for(const type of ["click","keydown","change"]){
+    document.addEventListener(type,e=>{
+      if(!$(".editor-question-card.changed"))return;
+      if(type==="keydown"&&!(e.key==="Enter"&&e.target.id==="editorSearch"))return;
+      if(type==="change"&&!e.target.matches("select"))return;
+      if(type==="click"&&!e.target.closest("#editorSearchBtn,#loadEditorCloudBtn,#resetVisibleBtn,[data-restore-key],.editor-pagination button"))return;
+      if(!confirm("保存していない変更を破棄して移動しますか。")){
+        e.stopImmediatePropagation();e.preventDefault();
+        if(type==="change")e.target.value=e.target.dataset.last||e.target.options[0].value;
+      }
+    },true);
+  }
+  document.addEventListener("focusin",e=>{if(e.target.matches("select"))e.target.dataset.last=e.target.value;});
   $("#editorGrade").addEventListener("change", () => {
     updateUnitOptions();
     clearEditorResults();
@@ -259,6 +249,32 @@ function bindEvents() {
       event.preventDefault();
       searchEditorQuestions();
     }
+  });
+  $("#quickSave").addEventListener("click",saveVisibleEdits);
+  $("#editorQuestionList").addEventListener("input",event=>{
+    const card=event.target.closest(".editor-question-card");
+    if(!card)return;
+    card.classList.add("changed");
+    const row=visibleRows.find(r=>r.key===card.dataset.key);
+    if(event.target.dataset.field==="fullSentence"){
+      const edit=getEditForRowFromMap(row,getEditMap()) || row;
+      // 空欄を維持して目的語などだけを変更したときは穴埋め文にも反映。
+      const old=edit.fullSentence.split(/\s+/),updated=normalizeEnglish(event.target.value).split(/\s+/);
+      const slots=edit.blankSentence.split(/\s+/);
+      if(old.length===updated.length && slots.length===old.length && slots.every((t,i)=>!t.includes("___")||old[i]===updated[i])){
+        const field=card.querySelector('[data-field="blankSentence"]');
+        if(!field.dataset.manual)field.value=slots.map((t,i)=>t.includes("___")?t:updated[i]).join(" ");
+      }
+    }
+    if(event.target.dataset.field==="blankSentence")event.target.dataset.manual="1";
+    const ok=Wanko.consistent(fieldsOf(card));
+    card.classList.toggle("invalid-row",!ok);
+    card.querySelector(".check-message").textContent=ok?"空欄と答えが一致しています。":"日本語・英文・空欄・答えの対応を確認してください。";
+    $(".editor-quick-save").hidden=false;
+    $("#editCount").textContent=$$(".editor-question-card.changed").length+"問を編集中";
+  });
+  window.addEventListener("beforeunload",event=>{
+    if($(".editor-question-card.changed")){event.preventDefault();event.returnValue="";}
   });
   $("#saveVisibleBtn").addEventListener("click", saveVisibleEdits);
   $("#openAllQuestionsBtn").addEventListener("click", openAllQuestionCards);
@@ -284,90 +300,8 @@ function getEditMap() {
   return map;
 }
 
-function stableLevelScope(value) {
-  if (Array.isArray(value)) return value.filter(Boolean).join("|") || "all";
-  return String(value || "all").trim() || "all";
-}
-
-function canonicalEditSignature({ grade, unit, levelScope, level, jp, fullSentence }) {
-  return [
-    "canonical",
-    String(grade || ""),
-    String(unit || ""),
-    stableLevelScope(levelScope || level || "all"),
-    normalizeText(jp || ""),
-    normalizeText(fullSentence || "")
-  ].join("::");
-}
-
-function sourceEditSignature({ grade, unit, levelScope, level, originalJp, originalFullSentence, jp, fullSentence }) {
-  return canonicalEditSignature({
-    grade,
-    unit,
-    levelScope,
-    level,
-    jp: originalJp || jp,
-    fullSentence: originalFullSentence || fullSentence
-  });
-}
-
-function looseEditSignature({ grade, unit, originalFullSentence, fullSentence }) {
-  return [
-    "loose",
-    String(grade || ""),
-    String(unit || ""),
-    normalizeText(originalFullSentence || fullSentence || "")
-  ].join("::");
-}
-
-function stripGeneratedKeyAliases(key) {
-  const value = String(key || "").trim();
-  if (!value) return [];
-  const keys = [value];
-  const homeMatch = value.match(/^home-generated::(?:small|medium|large|extra)::(.+)$/);
-  if (homeMatch) keys.push(homeMatch[1]);
-  const levelMatch = value.match(/^(.*)::level::(small|medium|large|extra)$/);
-  if (levelMatch) keys.push(levelMatch[1], `${levelMatch[1]}::level::${levelMatch[2]}`);
-  return keys;
-}
-
 function uniqueKeys(keys) {
   return [...new Set(keys.map(key => String(key || "").trim()).filter(Boolean))];
-}
-
-function ensureEditorLevelKey(key, level) {
-  const value = String(key || "").trim();
-  if (!value) return "";
-  const levelValue = String(level || "").trim();
-  if (!EDITOR_LEVELS.includes(levelValue)) return value;
-  if (/::level::(small|medium|large|extra)$/.test(value)) return value;
-  return `${value}::level::${levelValue}`;
-}
-
-function getRowMatchKeys(row) {
-  if (!row) return [];
-  const keys = [];
-  stripGeneratedKeyAliases(row.key).forEach(key => keys.push(key));
-  stripGeneratedKeyAliases(row.id).forEach(key => keys.push(key));
-  stripGeneratedKeyAliases(row.sourceKey).forEach(key => keys.push(key));
-  keys.push(canonicalEditSignature(row));
-  keys.push(looseEditSignature(row));
-  if (row.key && row.levelScope && String(row.key).includes("::level::")) {
-    keys.push(String(row.key).replace(/::level::(small|medium|large|extra)$/, ""));
-  }
-  return uniqueKeys(keys);
-}
-
-function getEditMatchKeys(edit) {
-  if (!edit) return [];
-  const keys = [];
-  stripGeneratedKeyAliases(edit.key).forEach(key => keys.push(key));
-  stripGeneratedKeyAliases(edit.originalKey).forEach(key => keys.push(key));
-  if (Array.isArray(edit.matchKeys)) edit.matchKeys.forEach(key => stripGeneratedKeyAliases(key).forEach(alias => keys.push(alias)));
-  keys.push(sourceEditSignature(edit));
-  keys.push(canonicalEditSignature(edit));
-  keys.push(looseEditSignature(edit));
-  return uniqueKeys(keys);
 }
 
 function getExactRowKeys(row) {
@@ -411,119 +345,21 @@ function upsertEditForRow(row, edit) {
   return "added";
 }
 
-function getStudentProgress() {
-  try {
-    const raw = localStorage.getItem(STUDENT_PROGRESS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch (error) {
-    console.warn("生徒側の生成済み問題を読み込めませんでした。", error);
-    return {};
-  }
-}
-
-function getGeneratedQuestionRows() {
-  const progress = getStudentProgress();
-  const sources = [
-    ...(Array.isArray(progress.preGeneratedBank) ? progress.preGeneratedBank : []),
-    ...(Array.isArray(progress.history) ? progress.history : []),
-    ...(Array.isArray(progress.solvedBank) ? progress.solvedBank : []),
-    ...(Array.isArray(progress.wrongBank) ? progress.wrongBank : [])
-  ];
-  const map = new Map();
-  sources.forEach((item, index) => {
-    if (!item || typeof item !== "object") return;
-    const jp = sanitizeJapanese(String(item.jp || "").trim());
-    const fullSentence = normalizeEnglish(String(item.fullSentence || "").trim());
-    const unit = String(item.unit || "").trim();
-    if (!jp || !fullSentence || !unit) return;
-    const grade = Math.min(3, Math.max(1, Number(item.grade || findGradeByUnit(unit) || 1)));
-    const levelScope = item.levelScope || item.level || "generated";
-    const rawKey = String(item.key || item.sourceKey || `generated::${hashCode(`${unit}|${jp}|${fullSentence}`)}`);
-    const key = ensureEditorLevelKey(rawKey, levelScope);
-    if (map.has(key)) return;
-    map.set(key, {
-      key,
-      grade,
-      unit,
-      sourceIndex: index,
-      levelScope,
-      jp,
-      fullSentence,
-      blankSentence: item.blankSentence || "生成済み問題のため、必要に応じて生徒側で自動調整されます。",
-      blankAnswer: item.blankAnswer || "",
-      explanation: item.explanation || "生成済み問題です。日本語文と英文の自然さを確認してください。",
-      generatedStored: true,
-      preGenerated: Boolean(item.preGenerated || item.generatedAtHome)
-    });
-  });
-  return [...map.values()];
-}
-
-function findGradeByUnit(unit) {
-  for (const [grade, units] of Object.entries(GRAMMAR_UNITS)) {
-    if (units.includes(unit)) return Number(grade);
-  }
-  return null;
-}
-
-function buildStaticHomeGeneratedRows() {
-  // v3.19: question-editor-data.js already contains all difficulty levels.
-  // Creating another home-generated copy here produced exact duplicate-looking rows,
-  // so editing one card could appear to affect another. Keep this as an empty
-  // compatibility hook instead of generating duplicate rows.
-  return [];
-}
-
-
-function expandRowsForAllEditorLevels(rows) {
-  const expanded = [];
-  (rows || []).forEach((row, index) => {
-    if (!row || !row.unit || !row.jp || !row.fullSentence) return;
-    const scope = row.levelScope || row.level || "all";
-    const scopes = Array.isArray(scope) ? scope : String(scope).split(/[ ,/|]+/).filter(Boolean);
-    const shouldExpand = !scopes.length || scopes.includes("all");
-    if (shouldExpand) {
-      EDITOR_LEVELS.forEach(level => {
-        const baseKey = row.key || `editor-row-${index}`;
-        expanded.push({
-          ...row,
-          key: `${baseKey}::level::${level}`,
-          id: `${baseKey}::level::${level}`,
-          level,
-          levelScope: level,
-          editorLevelGenerated: true
-        });
-      });
-    } else {
-      scopes.forEach(level => {
-        if (!EDITOR_LEVELS.includes(level)) return;
-        const baseKey = row.key || `editor-row-${index}`;
-        const alreadySpecific = String(baseKey).includes(`::level::${level}`);
-        expanded.push({
-          ...row,
-          key: alreadySpecific ? baseKey : `${baseKey}::level::${level}`,
-          id: alreadySpecific ? (row.id || baseKey) : `${baseKey}::level::${level}`,
-          level,
-          levelScope: level
-        });
-      });
-    }
-  });
-  return expanded;
-}
-
 function getEditorQuestionRows() {
-  const base = expandRowsForAllEditorLevels(Array.isArray(window.EDITOR_QUESTION_INDEX) ? window.EDITOR_QUESTION_INDEX : []);
-  const generated = expandRowsForAllEditorLevels(getGeneratedQuestionRows());
-  const staticGenerated = buildStaticHomeGeneratedRows();
-  const merged = [...base, ...generated, ...staticGenerated];
-  const map = new Map();
-  merged.forEach(row => {
-    if (!row || !row.key) return;
-    if (map.has(row.key)) return;
-    map.set(row.key, row);
-  });
-  return [...map.values()];
+  const grade=Number($("#editorGrade").value), unit=$("#editorUnit").value, lvl=$("#editorLevel").value;
+  const original=(window.EDITOR_QUESTION_INDEX||[]).filter(x=>x.unit===unit && matchesLevel(x,lvl));
+  const rows=new Map();
+  for(const l of lvl==="all"?EDITOR_LEVELS:[lvl]){
+    for(const q of Wanko.catalogue(unit,grade,l))rows.set(q.key,q);
+  }
+  for(const q of original)if(!rows.has(q.key))rows.set(q.key,q);
+  for(const edit of teacherPackage.editedQuestions){
+    if(edit.unit!==unit||rows.has(edit.key)||!matchesLevel(edit,lvl))continue;
+    rows.set(edit.key,{...edit,jp:edit.originalJp||edit.jp,fullSentence:edit.originalFullSentence||edit.fullSentence,
+      blankSentence:edit.originalBlankSentence||edit.blankSentence,blankAnswer:edit.originalBlankAnswer||edit.blankAnswer,
+      explanation:"旧版からの編集です。"});
+  }
+  return [...rows.values()];
 }
 
 function clearEditorResults() {
@@ -534,6 +370,7 @@ function clearEditorResults() {
   visibleRows = [];
   totalFilteredRows = [];
   currentPage = 1;
+  $(".editor-quick-save").hidden=true;
   $("#editorListTitle").textContent = `中${grade}　${unit}`;
   $("#editorListSummary").textContent = `難易度：${LEVEL_LABELS[level] || level}。条件を選んで「検索する」を押してください。`;
   $("#editorQuestionList").innerHTML = `<div class="empty-suggestions">まだ検索していません。難易度・学年・単元を選び、必要なら検索語を入力してから「検索する」を押してください。</div>`;
@@ -568,7 +405,7 @@ function renderList() {
       const edit = getEditForRowFromMap(row, edits);
       const jp = edit?.jp || row.jp;
       const en = edit?.fullSentence || row.fullSentence;
-      return normalizeText(`${jp} ${en}`).includes(query);
+      return normalizeText(`${jp} ${en} ${row.form||""} ${row.blankAnswer||""} ${row.form&&!edit?Wanko.paraphrase(row):""}`).includes(query);
     });
 
   const totalPages = Math.max(1, Math.ceil(totalFilteredRows.length / EDITOR_PAGE_SIZE));
@@ -578,6 +415,7 @@ function renderList() {
   const endIndex = Math.min(startIndex + EDITOR_PAGE_SIZE, totalFilteredRows.length);
   visibleRows = totalFilteredRows.slice(startIndex, endIndex);
 
+  $(".editor-quick-save").hidden=true;
   $("#editorListTitle").textContent = `中${grade}　${unit}`;
   const editedCount = totalFilteredRows.filter(row => getEditForRowFromMap(row, edits)).length;
   const searchText = query ? ` / 検索：「${$("#editorSearch").value.trim()}」` : "";
@@ -598,7 +436,8 @@ function renderList() {
     const currentBlank = edit?.blankSentence || row.blankSentence || "";
     const currentAnswer = edit?.blankAnswer || row.blankAnswer || "";
     const edited = Boolean(edit);
-    const sourceLabel = row.generatedStored ? "生成済み問題" : "基準問題";
+    const alternate = !edit && row.form ? Wanko.paraphrase(row) : "";
+    const sourceLabel = row.generatedStored ? escapeHtml(row.form) : "旧版（編集後に出題）";
     return `
       <details class="editor-question-card ${edited ? "is-edited" : ""}" data-key="${escapeHtml(row.key)}">
         <summary class="editor-question-summary">
@@ -609,6 +448,7 @@ function renderList() {
           </span>
           <span class="editor-summary-text">
             <strong>${escapeHtml(currentJp)}</strong>
+            ${alternate && normalizeText(alternate)!==normalizeText(row.jp)?`<small class="alt-example">意訳例　${escapeHtml(alternate)}</small>`:""}
             <small>${escapeHtml(currentEn)}</small>
             <small>穴埋め：${escapeHtml(currentBlank)} / 答え：${escapeHtml(currentAnswer)}</small>
           </span>
@@ -634,10 +474,11 @@ function renderList() {
               <textarea rows="3" data-field="blankAnswer">${escapeHtml(currentAnswer)}</textarea>
             </label>
           </div>
+          <p class="check-message" role="status"></p>
           <p class="editor-help-text">空欄は <strong>___</strong> で入力します。空欄の数と答えの英単語数をそろえてください。例：<code>She is ___ ___ music now.</code> / 答え：<code>listening to</code></p>
           <details class="editor-reference">
             <summary>解説を確認</summary>
-            <p><strong>解説：</strong>${escapeHtml(row.explanation)}</p>
+            <p><strong>元の解説　</strong>${escapeHtml(row.explanation)}</p>
           </details>
           <div class="teacher-question-actions">
             <button class="ghost-button" type="button" data-restore-key="${escapeHtml(row.key)}">この問題を元に戻す</button>
@@ -691,56 +532,46 @@ function closeAllQuestionCards() {
   });
 }
 
+function fieldsOf(card){
+  const field=k=>card.querySelector(`[data-field="${k}"]`).value.trim();
+  return {jp:field("jp"),fullSentence:normalizeEnglish(field("fullSentence")),
+    blankSentence:normalizeBlankSentence(field("blankSentence")),blankAnswer:field("blankAnswer").replace(/\s+/g," ")};
+}
+
 function saveVisibleEdits() {
-  let changed = 0;
-
-  $$(".editor-question-card").forEach(card => {
-    const key = card.dataset.key;
-    const row = visibleRows.find(item => item.key === key);
-    if (!row) return;
-    const jp = sanitizeJapanese(card.querySelector('[data-field="jp"]').value.trim());
-    const fullSentence = normalizeEnglish(card.querySelector('[data-field="fullSentence"]').value.trim());
-    const blankSentence = normalizeBlankSentence(card.querySelector('[data-field="blankSentence"]').value.trim());
-    const blankAnswer = String(card.querySelector('[data-field="blankAnswer"]').value || "").replace(/。/g, "").replace(/\s+/g, " ").trim();
-    if (!jp || !fullSentence) return;
-
-    const sameAsOriginal = normalizeText(jp) === normalizeText(row.jp)
-      && normalizeEnglish(fullSentence) === normalizeEnglish(row.fullSentence)
-      && normalizeBlankComparable(blankSentence) === normalizeBlankComparable(row.blankSentence || "")
-      && normalizeText(blankAnswer) === normalizeText(row.blankAnswer || "");
-    if (sameAsOriginal) {
-      changed += removeEditsForRow(row);
-      return;
+  const pending=[],saved=getEditMap();
+  for(const card of $$(".editor-question-card")){
+    const row=visibleRows.find(r=>r.key===card.dataset.key);
+    if(!row)continue;
+    const fields=fieldsOf(card);
+    const same=record=>Object.keys(fields).every(k=>fields[k]===String(record[k]||"").trim());
+    if(!card.classList.contains("changed"))continue;
+    if(same(getEditForRowFromMap(row,saved)||row))continue;
+    if(!Wanko.consistent(fields)){
+      card.open=true;
+      card.classList.add("invalid-row");
+      card.querySelector(".check-message").textContent="未保存です。答えを空欄に順に入れた文と、完成英文を一致させてください。";
+      card.querySelector('[data-field="blankSentence"]').focus();
+      card.scrollIntoView({block:"center"});
+      $("#editCount").textContent="空欄・答えを確認";
+      showMessage("保存を中止しました。空欄は１語につき ___ を１つ入れてください。");
+      return false;
     }
-
-    const matchKeys = getRowMatchKeys(row);
-    const savedEdit = {
-      key: row.key,
-      originalKey: row.key,
-      matchKeys,
-      grade: row.grade,
-      unit: row.unit,
-      level: row.levelScope || row.level || null,
-      levelScope: row.levelScope || row.level || null,
-      jp,
-      fullSentence,
-      blankSentence,
-      blankAnswer,
-      choices: blankAnswer ? uniqueTokens(blankAnswer) : [],
-      originalJp: row.jp,
-      originalFullSentence: row.fullSentence,
-      originalBlankSentence: row.blankSentence || "",
-      originalBlankAnswer: row.blankAnswer || "",
-      updatedAt: new Date().toISOString(),
-      teacherEdited: true,
-      teacherBlankEdited: Boolean(blankSentence && blankAnswer)
-    };
-    upsertEditForRow(row, savedEdit);
-    changed++;
-  });
-
-  savePackage(changed ? `${changed}件の編集を保存しました。` : "変更はありませんでした。");
+    pending.push({row,fields,reset:same(row)});
+  }
+  for(const {row,fields,reset} of pending){
+    if(reset){removeEditsForRow(row);continue;}
+    upsertEditForRow(row,{
+      key:row.key,originalKey:row.key,matchKeys:[row.key],grade:row.grade,unit:row.unit,
+      level:row.levelScope,levelScope:row.levelScope,...fields,choices:uniqueTokens(fields.blankAnswer),
+      originalJp:row.jp,originalFullSentence:row.fullSentence,originalBlankSentence:row.blankSentence,
+      originalBlankAnswer:row.blankAnswer,updatedAt:new Date().toISOString(),teacherEdited:true,teacherBlankEdited:true
+    });
+  }
+  if(pending.length)savePackage(pending.length+"件の編集をこの端末に保存しました。");
+  else showMessage("変更はありません。");
   renderList();
+  return true;
 }
 
 function resetVisibleEdits() {
@@ -767,7 +598,7 @@ function restoreOne(key) {
 }
 
 function exportPackage() {
-  saveVisibleEdits();
+  if(!saveVisibleEdits())return;
   const blob = new Blob([JSON.stringify(teacherPackage, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

@@ -7,13 +7,13 @@
   <meta name="application-name" content="英文法わんこそば" />
   <meta name="apple-mobile-web-app-title" content="英文法わんこそば" />
   <meta name="theme-color" content="#f7b52c" />
-  <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/style.css" />
-  <link rel="stylesheet" href="/teacher.css" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="teacher.css" />
 </head>
 <body>
   <div class="bg-steam steam-a"></div>
@@ -22,16 +22,16 @@
   <main class="app-shell teacher-shell question-editor-shell">
     <header class="hero teacher-hero">
       <div class="hero-brand">
-        <img class="app-logo" src="/icons/icon-192.png" alt="英文法わんこそばアイコン" />
+        <img class="app-logo" src="icons/icon-192.png" alt="英文法わんこそばアイコン" />
         <div>
-          <p class="shop-label">教師用管理処</p>
+          <p class="shop-label">英文法わんこそば　／　共同編集</p>
           <h1>問題を編集する</h1>
-          <p class="subtitle">既存問題と、生徒用で既に生成された文章を含め、全単元の日本語文・英文・選択式/穴埋め式の空欄を編集します。空欄数と答えの語数をそろえると、生徒側の出題ミスを減らせます。</p>
+          <p class="subtitle">このページを開ける人は、ログインなしで問題を編集できます。共有保存すると全員の出題に反映されます。</p>
         </div>
       </div>
       <div class="teacher-header-actions">
-        <a class="ghost-button" href="/teacher.html">教師用へ戻る</a>
-        <a class="ghost-button" href="/index.html?teacherPreview=1">生徒用を確認</a>
+        <a class="ghost-button" href="teacher.html">教師用へ戻る</a>
+        <a class="ghost-button" href="index.html?teacherPreview=1">生徒用を確認</a>
       </div>
     </header>
 
@@ -40,8 +40,8 @@
         <div class="title-left">
           <span class="badge">編</span>
           <div>
-            <h2>編集の方針</h2>
-            <p>ここで直した問題は上書き扱いになります。日本語文・英文だけでなく、選択式/穴埋め式で表示する穴埋め文と答えも編集できます。編集済み問題は教師側のシステム上で強調され、自動生成時の参考データとして扱われます。</p>
+            <h2>文法の核を空欄にする</h2>
+            <p>空欄は１語につき ___ を１つ。保存前に、答えを入れると元の英文になるか確認します。変更は問題ごと、難易度ごとに保存します。</p>
           </div>
         </div>
         <button class="primary-button" id="saveVisibleBtn" type="button">表示中の編集を保存</button>
@@ -60,10 +60,10 @@
         <label>難易度
           <select id="editorLevel">
             <option value="all">すべて</option>
-            <option value="small">小盛り</option>
-            <option value="medium">中盛り</option>
-            <option value="large">大盛り</option>
-            <option value="extra">特盛り</option>
+            <option value="small">小盛り（英検5〜4級程度）</option>
+            <option value="medium">中盛り（英検3級程度）</option>
+            <option value="large">大盛り（英検準2級程度）</option>
+            <option value="extra">特盛り（英検2級程度）</option>
           </select>
         </label>
         <label>学年
@@ -84,7 +84,7 @@
         <button class="ghost-button" id="resetVisibleBtn" type="button">表示中の編集を戻す</button>
         <button class="ghost-button" id="exportEditorBtn" type="button">配布用データを作る</button>
       </div>
-      <p class="muted" id="editorMessage"></p>
+      <p class="muted" id="editorMessage" role="status"></p>
     </section>
 
     <section class="panel teacher-wide-card">
@@ -97,11 +97,13 @@
           </div>
         </div>
       </div>
+      <div class="editor-quick-save" hidden><span id="editCount" role="status"></span><button type="button" class="primary-button" id="quickSave">変更を保存</button></div>
       <div id="editorQuestionList" class="editor-question-list"></div>
     </section>
   </main>
 
-  <script src="/question-editor-data.js"></script>
-  <script src="/question-editor.js"></script>
+  <script src="generator.js"></script>
+  <script src="question-editor-data.js"></script>
+  <script src="question-editor.js"></script>
 </body>
 </html>

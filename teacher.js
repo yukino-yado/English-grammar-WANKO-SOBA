@@ -97,66 +97,12 @@ function getCloudPackagePayload(payload) {
   return normalizePackage(payload && payload.package ? payload.package : payload);
 }
 
-function packageTime(pkg) {
-  const time = Date.parse(pkg?.updatedAt || "");
-  return Number.isFinite(time) ? time : 0;
-}
-
 function packageHasContent(pkg) {
   return Boolean(
     Object.keys(pkg?.menuOverrides || {}).length ||
     (Array.isArray(pkg?.questions) && pkg.questions.length) ||
     (Array.isArray(pkg?.editedQuestions) && pkg.editedQuestions.length)
   );
-}
-
-function mergeTeacherPackages(localPkg, cloudPkg) {
-  const local = normalizePackage(localPkg || {});
-  const cloud = normalizePackage(cloudPkg || {});
-  const localTime = packageTime(local);
-  const cloudTime = packageTime(cloud);
-  const preferCloud = cloudTime >= localTime;
-
-  const questionMap = new Map();
-  const putQuestion = (q) => {
-    const normalized = normalizeQuestion(q);
-    if (!normalized) return;
-    const key = normalized.id || normalizeText(normalized.fullSentence);
-    questionMap.set(key, normalized);
-  };
-  (preferCloud ? local.questions : cloud.questions).forEach(putQuestion);
-  (preferCloud ? cloud.questions : local.questions).forEach(putQuestion);
-
-  const editMap = new Map();
-  [...(local.editedQuestions || []), ...(cloud.editedQuestions || [])].forEach(item => {
-    const normalized = normalizeEditedQuestion(item);
-    if (!normalized) return;
-    const current = editMap.get(normalized.key);
-    if (!current || packageTime(normalized) >= packageTime(current)) editMap.set(normalized.key, normalized);
-  });
-
-  const latest = Math.max(localTime, cloudTime, 0);
-  return normalizePackage({
-    version: 3,
-    updatedAt: latest ? new Date(latest).toISOString() : null,
-    menuOverrides: preferCloud ? { ...local.menuOverrides, ...cloud.menuOverrides } : { ...cloud.menuOverrides, ...local.menuOverrides },
-    questions: [...questionMap.values()],
-    editedQuestions: [...editMap.values()]
-  });
-}
-
-async function responseErrorMessage(response) {
-  try {
-    const data = await response.json();
-    return [data.message, data.detail, data.code].filter(Boolean).join(" / ") || `HTTP ${response.status}`;
-  } catch (_) {
-    try {
-      const text = await response.text();
-      return text || `HTTP ${response.status}`;
-    } catch (__) {
-      return `HTTP ${response.status}`;
-    }
-  }
 }
 
 function setSharedStatus(message, isError = false) {
@@ -170,68 +116,91 @@ function init() {
   bindEvents();
   loadMenuEditor();
   renderAll();
-  loadCloudPackage();
+  loadCloudPackage().finally(()=>{opened=true;});
 }
 
 
+function refreshLoadedView(){ loadMenuEditor(); renderAll(); }
+// URLを知っている利用者が共同で編集する。データを読み込んだ版を基に保存し、衝突時は上書きしない。
+let sharedTime = null, saveRunning = false, dirtyVersion = 0;
+const offline = location.protocol==="file:";
+const pendingKey="wanko:unsent";
 async function loadCloudPackage() {
-  if (loadingSharedData) return;
-  loadingSharedData = true;
+  if(offline){setSharedStatus("このブラウザに保存します。別の端末への共有には公開先から開いてください。");return;}
+  if(loadingSharedData||saveRunning)return;
+  loadingSharedData=true;
+  const version=dirtyVersion, before=localStorage.getItem(TEACHER_PACKAGE_KEY);
   try {
-    const localBeforeLoad = normalizePackage(teacherPackage);
-    const response = await fetch(`${TEACHER_CLOUD_ENDPOINT}?t=${Date.now()}`, { cache: "no-store" });
-    if (!response.ok) throw new Error(await responseErrorMessage(response));
-    const data = await response.json();
-    const cloudPackage = getCloudPackagePayload(data);
-    const merged = mergeTeacherPackages(localBeforeLoad, cloudPackage);
-    const shouldBackUpLocal = packageHasContent(localBeforeLoad) && packageTime(localBeforeLoad) > packageTime(cloudPackage);
-    teacherPackage = merged;
-    localStorage.setItem(TEACHER_PACKAGE_KEY, JSON.stringify(teacherPackage));
-    loadMenuEditor();
-    renderAll();
-    const countText = `追加${teacherPackage.questions.length}件・編集${teacherPackage.editedQuestions.length}件`;
-    const dateText = teacherPackage.updatedAt ? new Date(teacherPackage.updatedAt).toLocaleString("ja-JP") : "未保存";
-    setSharedStatus(`共有データ読込OK：${countText} / 最終更新 ${dateText}`, false);
-    showMessage(teacherPackage.updatedAt ? `共有データを読み込みました。${countText}` : "共有データはまだ空です。ここで編集すると全端末に保存されます。");
-    if (shouldBackUpLocal) queueCloudSave();
-  } catch (error) {
-    console.warn("共有データの読み込みに失敗しました。", error);
-    setSharedStatus(`共有データ読込NG：${error.message || error}`, true);
-    showMessage(`共有データを読み込めませんでした。この端末の保存データは残しています。原因：${error.message || error}`, true);
-  } finally {
-    loadingSharedData = false;
-  }
-}
-
-function queueCloudSave() {
-  window.clearTimeout(cloudSaveTimer);
-  cloudSaveTimer = window.setTimeout(saveCloudPackage, 500);
-}
-
-async function saveCloudPackage() {
-  try {
-    const response = await fetch(TEACHER_CLOUD_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ package: teacherPackage })
-    });
-    if (!response.ok) throw new Error(await responseErrorMessage(response));
-    const result = await response.json();
-    if (result && result.package) {
-      teacherPackage = normalizePackage(result.package);
-      localStorage.setItem(TEACHER_PACKAGE_KEY, JSON.stringify(teacherPackage));
-      renderAll();
+    const r=await fetch(TEACHER_CLOUD_ENDPOINT+"?t="+Date.now(),{cache:"no-store"});
+    if(!r.ok)throw Error("読み込みに失敗しました。");
+    const data=await r.json();
+    const remote=getCloudPackagePayload(data);
+    if(version!==dirtyVersion||before!==localStorage.getItem(TEACHER_PACKAGE_KEY))return;
+    const pending=localStorage.getItem(pendingKey);
+    if(pending){
+      sharedTime=JSON.parse(pending).base;
+      if(sharedTime!==remote.updatedAt){
+        if(!hasSearchedLocally() || !confirm("共有先に新しい変更があります。この端末の未送信分は「配布用データを作る」で保存できます。未送信分を破棄し、共有先を読み込みますか。")){
+          setSharedStatus("別の編集があります。未送信分を端末に残しました。配布用データで控えを作り、共有データを再読み込みしてください。",true);
+          return;
+        }
+        localStorage.removeItem(pendingKey);
+      } else {setSharedStatus("未送信の編集を再度保存します。");queueCloudSave();return;}
     }
-    const countText = `追加${teacherPackage.questions.length}件・編集${teacherPackage.editedQuestions.length}件`;
-    const dateText = teacherPackage.updatedAt ? new Date(teacherPackage.updatedAt).toLocaleString("ja-JP") : "未保存";
-    setSharedStatus(`共有データ保存OK：${countText} / 最終更新 ${dateText}`, false);
-    showMessage("共有データへ保存しました。別端末でも同じ内容を読み込めます。");
-  } catch (error) {
-    console.warn("共有データの保存に失敗しました。", error);
-    setSharedStatus(`共有データ保存NG：${error.message || error}`, true);
-    showMessage(`この端末には保存しましたが、共有データへの保存に失敗しました。原因：${error.message || error}`, true);
+    sharedTime=remote.updatedAt;
+    if(!remote.updatedAt && packageHasContent(teacherPackage)){
+      setSharedStatus("共有先は空です。この端末の内容を保持しています。");return;
+    }
+    teacherPackage=remote;
+    localStorage.setItem(TEACHER_PACKAGE_KEY,JSON.stringify(remote));
+    setSharedStatus(`共有データを読み込みました。追加 ${remote.questions.length} 件、編集 ${remote.editedQuestions.length} 件${remote.updatedAt?"　"+new Date(remote.updatedAt).toLocaleString("ja-JP"):""}`);
+    refreshLoadedView();
+  }catch(error){
+    setSharedStatus("共有先に接続できません。このブラウザの保存データを使います。",true);
+  }finally{loadingSharedData=false;}
+}
+let opened=false;
+function hasSearchedLocally(){return opened;}
+function queueCloudSave(){
+  if(offline){setSharedStatus("このブラウザに保存しました。端末間の共有はオフです。");return;}
+  dirtyVersion++;
+  localStorage.setItem(pendingKey,JSON.stringify({base:sharedTime}));
+  window.clearTimeout(cloudSaveTimer);
+  cloudSaveTimer=window.setTimeout(saveCloudPackage,60);
+}
+async function saveCloudPackage(){
+  if(saveRunning)return;
+  saveRunning=true;
+  const version=dirtyVersion;
+  try{
+    const response=await fetch(TEACHER_CLOUD_ENDPOINT,{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({package:teacherPackage,expectedUpdatedAt:sharedTime})
+    });
+    if(response.status===409){
+      setSharedStatus("別の人が先に保存しました。この端末の変更は未送信です。控えを作って共有データを再読み込みしてください。",true);
+      return;
+    }
+    if(!response.ok)throw Error("共有保存失敗");
+    const result=await response.json();
+    if(!result.package?.updatedAt)throw Error("保存結果を確認できません。");
+    sharedTime=result.package.updatedAt;
+    if(version===dirtyVersion){
+      teacherPackage=normalizePackage(result.package);
+      localStorage.setItem(TEACHER_PACKAGE_KEY,JSON.stringify(teacherPackage));
+      localStorage.removeItem(pendingKey);
+      setSharedStatus(`共有先に保存しました。編集 ${teacherPackage.editedQuestions.length} 件　${new Date(sharedTime).toLocaleString("ja-JP")}`);
+    }else{
+      localStorage.setItem(pendingKey,JSON.stringify({base:sharedTime}));
+    }
+  }catch(error){
+    setSharedStatus("この端末に保存しました。共有先への送信は未完了です。再読み込みで再試行します。",true);
+  }finally{
+    saveRunning=false;
+    if(version!==dirtyVersion)queueCloudSave();
   }
 }
+
 
 function populateStaticSelects() {
   ["menuGradeSelect", "qGrade", "similarGrade"].forEach(id => {

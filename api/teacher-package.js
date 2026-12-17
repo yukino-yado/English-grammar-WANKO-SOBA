@@ -1,8 +1,8 @@
-import { get, list, put } from '@vercel/blob';
+import { get, put } from '@vercel/blob';
 
-const API_VERSION = 'v3.18-edit-persistence-fix';
+const API_VERSION = 'v3.22';
 const PATHNAME = 'wankosoba/teacher-package.json';
-const WRITE_ACCESS = 'public';
+const WRITE_ACCESS = process.env.WANKO_BLOB_ACCESS === 'private' ? 'private' : 'public';
 
 function emptyPackage() {
   return {
@@ -31,9 +31,7 @@ function apiMeta() {
     blobPathname: PATHNAME,
     writeAccess: WRITE_ACCESS,
     readAccess: WRITE_ACCESS,
-    hasBlobReadWriteToken: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
-    hasBlobStoreId: Boolean(process.env.BLOB_STORE_ID),
-    hasBlobWebhookPublicKey: Boolean(process.env.BLOB_WEBHOOK_PUBLIC_KEY)
+    version: 3
   };
 }
 
@@ -60,62 +58,24 @@ async function readBody(req) {
   return text ? JSON.parse(text) : {};
 }
 
-async function textFromBlobResult(result) {
-  if (!result) return '';
-  if (result.stream) {
-    const response = new Response(result.stream);
-    return response.text();
-  }
-  const url = result.downloadUrl || result.url;
-  if (!url) return '';
-  const readUrl = `${url}${String(url).includes('?') ? '&' : '?'}t=${Date.now()}`;
-  const response = await fetch(readUrl, { cache: 'no-store' });
-  if (!response.ok) return '';
-  return response.text();
-}
-
 async function readStoredPackage() {
-  try {
-    const result = await get(PATHNAME, readBlobOptions());
-    const text = await textFromBlobResult(result);
-    if (text) return normalizePackage(JSON.parse(text));
-  } catch (error) {
-    const message = String(error?.message || error || '');
-    if (!/not found|404|NoSuch|does not exist/i.test(message)) {
-      throw error;
-    }
-  }
-
-  try {
-    const result = await list(blobOptions({ prefix: PATHNAME, limit: 100 }));
-    const blobs = Array.isArray(result?.blobs) ? result.blobs : [];
-    const target = blobs.find(blob => blob.pathname === PATHNAME) || blobs.find(blob => String(blob.pathname || '').endsWith('/teacher-package.json'));
-    if (!target) return emptyPackage();
-
-    const url = target.downloadUrl || target.url;
-    if (!url) return emptyPackage();
-
-    const readUrl = `${url}${String(url).includes('?') ? '&' : '?'}t=${Date.now()}`;
-    const response = await fetch(readUrl, { cache: 'no-store' });
-    if (!response.ok) return emptyPackage();
-    const text = await response.text();
-    return normalizePackage(text ? JSON.parse(text) : {});
-  } catch (error) {
-    const message = String(error?.message || error || '');
-    if (/not found|404|NoSuch|does not exist/i.test(message)) return emptyPackage();
-    throw error;
-  }
+  // データが存在しない時以外は空データと見なさない。
+  const result=await get(PATHNAME,readBlobOptions({useCache:false}));
+  if(!result)return {data:emptyPackage(),etag:null};
+  if(!result.stream||!result.blob?.etag)throw Error("共有データの取得に失敗しました。");
+  const data=normalizePackage(await new Response(result.stream).json());
+  return {data,etag:result.blob.etag};
 }
 
-async function writeStoredPackage(data) {
+async function writeStoredPackage(data,etag) {
   const normalized = normalizePackage(data);
   normalized.updatedAt = new Date().toISOString();
 
-  // このプロジェクトで作成済みのBlob StoreはPublic設定なので、必ずPublicとして保存する。
-  // ここで private を指定すると「Cannot use private access on a public store」が発生する。
   const options = blobOptions({
     access: WRITE_ACCESS,
-    allowOverwrite: true,
+    addRandomSuffix: false,
+    allowOverwrite: Boolean(etag),
+    ...(etag?{ifMatch:etag}:{}),
     contentType: 'application/json',
     cacheControlMaxAge: 60
   });
@@ -141,7 +101,7 @@ export default async function handler(req, res) {
         res.status(200).json(apiMeta());
         return;
       }
-      const data = await readStoredPackage();
+      const {data} = await readStoredPackage();
       res.status(200).json({ ...data, _api: apiMeta() });
     } catch (error) {
       res.status(500).json({
@@ -149,7 +109,7 @@ export default async function handler(req, res) {
         code: 'BLOB_READ_FAILED',
         apiVersion: API_VERSION,
         message: '共有データの読み込みに失敗しました。',
-        detail: String(error?.message || error)
+        detail: "接続状態と保存先を確認してください。"
       });
     }
     return;
@@ -158,11 +118,23 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     try {
       const body = await readBody(req);
-      const data = await writeStoredPackage(body?.package || body);
+      const incoming=body?.package;
+      if(!incoming || !Array.isArray(incoming.questions)||!Array.isArray(incoming.editedQuestions)||!Object.hasOwn(body,"expectedUpdatedAt")){
+        return res.status(400).json({ok:false,message:"ページを再読み込みしてください。"});
+      }
+      if(!incoming.editedQuestions.every(q=>typeof q?.key==="string"&&typeof q.jp==="string"&&typeof q.fullSentence==="string")){
+        return res.status(400).json({ok:false,message:"問題データが不正です。"});
+      }
+      const current=await readStoredPackage();
+      if((current.data.updatedAt||null)!==body.expectedUpdatedAt)
+        return res.status(409).json({ok:false,message:"他の利用者の編集があります。"});
+      const data = await writeStoredPackage(incoming,current.etag);
       res.status(200).json({ ok: true, apiVersion: API_VERSION, writeAccess: WRITE_ACCESS,
     readAccess: WRITE_ACCESS, package: data });
     } catch (error) {
-      const detail = String(error?.message || error);
+      if(error?.name==="BlobPreconditionFailedError"||/precondition|already exists/i.test(error?.message||""))
+        return res.status(409).json({ok:false,message:"保存内容が更新されました。"});
+      const detail="接続状態と保存先を確認してください。";
       res.status(500).json({
         ok: false,
         code: 'BLOB_WRITE_FAILED',

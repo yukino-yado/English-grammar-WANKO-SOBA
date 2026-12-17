@@ -316,3 +316,33 @@
 .teacher-status-card.status-error strong {
   color: #982d22;
 }
+
+.editor-quick-save:not([hidden]) {display:flex;align-items:center; justify-content:space-between; gap:8px; padding:8px 14px; background:#fff6de; margin:0 0 12px; position:sticky; z-index:15; top:8px; border:1px solid #dcbb86; border-radius:16px; box-shadow:0 4px 16px #62320520; font-weight:bold;}
+.editor-question-card.invalid-row {border:2px solid #ab332a;}
+.check-message,.alt-example {color:#166557!important; font-weight:600}
+.invalid-row .check-message {color:#a93d20!important;}
+.editor-question-card > summary.editor-question-summary {grid-template-columns:minmax(170px,26%) minmax(0,1fr) auto;}
+.editor-summary-text small,.editor-summary-text strong {white-space:normal; overflow-wrap:anywhere;line-height:1.55;}
+.editor-filter-grid label {display:grid; min-width:0; gap:6px; font-weight:700;}
+.editor-filter-grid input,.editor-filter-grid select {box-sizing:border-box;min-width:0;width:100%;font:inherit;font-size: .96rem;padding:10px 8px;border:1px solid #dfcbb6;border-radius:12px;color:#402918;background:#fffdf7;}
+.teacher-shell .panel {margin-top:14px;}
+.teacher-shell .teacher-grid .panel {margin-top:0;}
+.editor-question-card,.editor-question-list,.teacher-shell .panel,.teacher-shell .section-title > *, .editor-input-grid > *, .teacher-shell .title-left > * {min-width:0;overflow-wrap:anywhere;}
+@media(max-width:760px){
+ .editor-question-card > summary.editor-question-summary {grid-template-columns:minmax(0,1fr);}
+ .editor-question-card > summary.editor-question-summary::after {display:none;}
+ .question-editor-shell .editor-filter-grid {grid-template-columns:1fr;}
+ .editor-quick-save {font-size:.85rem}
+ .editor-quick-save button {padding:10px 12px;}
+ .teacher-shell .section-title.spread {flex-wrap:wrap;}
+ .teacher-shell .title-left{max-width:100%;}
+ .teacher-shell .hero-brand h1{font-size:1.6rem;}
+ .editor-pagination{flex-wrap:wrap}
+ .teacher-grid {grid-template-columns:minmax(0,1fr);}
+}
+
+
+.editor-input-grid label {display:grid;gap:.4rem;font-weight:700;color:#634329;}
+.editor-input-grid textarea {box-sizing:border-box;min-width:0; font:400 1rem/1.6 system-ui,sans-serif;color:#3d2c1d;background:#fffdfa;border:1px solid #dfcbb6;border-radius:12px;padding:10px 12px;}
+.editor-input-grid textarea:focus,.editor-filter-grid :is(input,select):focus {outline:2px solid #b55230;outline-offset:1px}
+

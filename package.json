@@ -1,9 +1,8 @@
 {
   "name": "eibunpou-wankosoba",
-  "version": "3.3.0",
+  "version": "3.22.0",
   "private": true,
   "type": "module",
-  "dependencies": {
-    "@vercel/blob": "latest"
-  }
+  "scripts": {"test": "node tests/verify.cjs && node tests/sharing.cjs"},
+  "dependencies": {"@vercel/blob": "latest"}
 }
