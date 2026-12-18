@@ -4,20 +4,7 @@ const TEACHER_PACKAGE_KEY = "wankoSobaTeacherPackage:v1";
 const STUDENT_PROGRESS_KEY = "wankoSobaGrammarProgress:v5";
 const TEACHER_CLOUD_ENDPOINT = "/api/teacher-package";
 
-const GRAMMAR_UNITS = {
-  1: [
-    "be動詞の文①", "一般動詞の文①", "be動詞の文②", "一般動詞の文②", "be動詞のまとめ", "一般動詞の文のまとめ",
-    "名詞・代名詞の基本", "疑問詞を使った疑問文", "基本表現の広がり①", "存在構文", "方法をたずねる文", "現在進行形", "過去形の基本"
-  ],
-  2: [
-    "過去・進行形の発展", "接続詞 when", "未来表現", "接続詞 if", "助動詞・必要を表す文", "不定詞・動名詞",
-    "人にものを渡す・伝える文", "前置詞の基本", "接続詞と文をつなぐ表現", "It is 構文", "比較", "受け身"
-  ],
-  3: [
-    "受け身の発展", "人やものを説明する文", "現在完了", "関係代名詞", "thatを使う文・間接疑問文", "名詞を後ろから説明する文",
-    "不定詞の発展", "前置詞の発展", "仮定法"
-  ]
-};
+const GRAMMAR_UNITS = Wanko.units;
 
 const LEVEL_LABELS = {
   all: "すべて",
@@ -267,9 +254,10 @@ function bindEvents() {
       }
     }
     if(event.target.dataset.field==="blankSentence")event.target.dataset.manual="1";
-    const ok=Wanko.consistent(fieldsOf(card));
+    const fields=fieldsOf(card),issue=Wanko.scopeIssue({...row,...fields,teacherEdited:true});
+    const ok=Wanko.consistent(fields)&&!issue;
     card.classList.toggle("invalid-row",!ok);
-    card.querySelector(".check-message").textContent=ok?"空欄と答えが一致しています。":"日本語・英文・空欄・答えの対応を確認してください。";
+    card.querySelector(".check-message").textContent=issue||(ok?"空欄と答えが一致しています。":"日本語・英文・空欄・答えの対応を確認してください。");
     $(".editor-quick-save").hidden=false;
     $("#editCount").textContent=$$(".editor-question-card.changed").length+"問を編集中";
   });
@@ -437,7 +425,8 @@ function renderList() {
     const currentAnswer = edit?.blankAnswer || row.blankAnswer || "";
     const edited = Boolean(edit);
     const alternate = !edit && row.form ? Wanko.paraphrase(row) : "";
-    const sourceLabel = row.generatedStored ? escapeHtml(row.form) : "旧版（編集後に出題）";
+    const scopeWarning=Wanko.scopeIssue({...row,teacherEdited:edited,fullSentence:currentEn});
+    const sourceLabel = row.advanced ? "高校文法　"+escapeHtml(row.form) : row.generatedStored ? escapeHtml(row.form) : "旧版（編集後に出題）";
     return `
       <details class="editor-question-card ${edited ? "is-edited" : ""}" data-key="${escapeHtml(row.key)}">
         <summary class="editor-question-summary">
@@ -474,7 +463,7 @@ function renderList() {
               <textarea rows="3" data-field="blankAnswer">${escapeHtml(currentAnswer)}</textarea>
             </label>
           </div>
-          <p class="check-message" role="status"></p>
+          <p class="check-message" role="status">${scopeWarning?escapeHtml("出題対象外　"+scopeWarning):""}</p>
           <p class="editor-help-text">空欄は <strong>___</strong> で入力します。空欄の数と答えの英単語数をそろえてください。例：<code>She is ___ ___ music now.</code> / 答え：<code>listening to</code></p>
           <details class="editor-reference">
             <summary>解説を確認</summary>
@@ -555,6 +544,17 @@ function saveVisibleEdits() {
       card.scrollIntoView({block:"center"});
       $("#editCount").textContent="空欄・答えを確認";
       showMessage("保存を中止しました。空欄は１語につき ___ を１つ入れてください。");
+      return false;
+    }
+    const issue=Wanko.scopeIssue({...row,...fields,teacherEdited:true});
+    if(issue&&!same(row)){
+      card.open=true;
+      card.classList.add("invalid-row");
+      card.querySelector(".check-message").textContent="未保存です。"+issue;
+      card.querySelector('[data-field="fullSentence"]').focus();
+      card.scrollIntoView({block:"center"});
+      $("#editCount").textContent="単元と英文を確認";
+      showMessage("保存を中止しました。"+issue);
       return false;
     }
     pending.push({row,fields,reset:same(row)});

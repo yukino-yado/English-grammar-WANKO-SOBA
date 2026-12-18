@@ -7,13 +7,14 @@
   <meta name="application-name" content="英文法わんこそば" />
   <meta name="apple-mobile-web-app-title" content="英文法わんこそば" />
   <meta name="theme-color" content="#f7b52c" />
-  <link rel="icon" href="favicon.ico" sizes="any" />
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="teacher.css" />
+  <link rel="icon" href="favicon.ico?v=eb7169a42d77" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png?v=d7aea4be05ee" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=6e8a811d4578" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=12fa67d805e5" />
+  <link rel="manifest" href="manifest.webmanifest?v=0d2f3f1e13d0" />
+  <link rel="stylesheet" href="style.css?v=69dea8805eef" />
+  <link rel="stylesheet" href="teacher.css?v=ce7e39b4fe35" />
+  <link rel="stylesheet" href="learning.css?v=88b10f76a238">
 </head>
 <body>
   <div class="bg-steam steam-a"></div>
@@ -22,10 +23,10 @@
   <main class="app-shell teacher-shell">
     <header class="hero teacher-hero">
       <div class="hero-brand">
-        <img class="app-logo" src="icons/icon-192.png" alt="英文法わんこそばアイコン" />
+        <img class="app-logo" src="icons/icon-192.png?v=6e8a811d4578" alt="英文法わんこそばアイコン" />
         <div>
           <p class="shop-label">教師用管理処</p>
-          <h1>英文法わんこそば 教師用</h1>
+          <h1>英文法<wbr>わんこそば <wbr>教師用</h1>
           <p class="subtitle">お品書きの編集、追加問題の作成、類題候補の提示を行います。</p>
         </div>
       </div>
@@ -35,19 +36,24 @@
     </header>
 
     <section class="teacher-grid">
+      <section class="panel teacher-wide-card" id="branchPanel">
+       <div class="campus-bar" id="campusBar"></div>
+       <p id="liveShare" role="status"></p><details class="urlBox"><summary>共通の生徒用URLを表示</summary><input id="studentUrl" type="text" readonly></details>
+       <p class="muted">ログイン不要です。編集ページを知る人はどの校舎も編集できます。個人情報は入力しないでください。</p>
+      </section>
       <section class="panel teacher-wide-card">
         <div class="section-title spread">
           <div class="title-left">
             <span class="badge teacher-badge">連</span>
             <div>
               <h2>生徒版への反映</h2>
-              <p>編集内容は共有データに保存されます。別端末では「共有データを再読み込み」で最新の編集状況を確認できます。</p>
+              <p>共有先では自動保存されます。別の端末から更新したときは「共有データを再読み込み」で取得できます。</p>
             </div>
           </div>
         </div>
         <div class="teacher-status-grid" id="packageStatus"></div>
         <div class="teacher-action-row">
-          <button class="primary-button" id="syncBtn" type="button">生徒版へ反映</button>
+          <button class="primary-button" id="syncBtn" type="button">共有先に再送信</button>
           <button class="ghost-button" id="loadCloudBtn" type="button">共有データを再読み込み</button>
           <button class="ghost-button" id="exportBtn" type="button">配布用データを作る</button>
           <button class="ghost-button" id="importBtn" type="button">配布用データを取り込む</button>
@@ -62,15 +68,15 @@
           <div class="title-left">
             <span class="badge">編</span>
             <div>
-              <h2>問題を編集する</h2>
+              <h2>全校舎共通の問題を編集する</h2>
               <p>全単元の日本語・英文・空欄・答えを編集できます。共有先では、編集ページを知っている人がログインなしで保存できます。</p>
             </div>
           </div>
-          <a class="primary-button" href="question-editor.html" target="_blank" rel="noopener">別窓で開く</a>
+          <a class="primary-button" href="question-editor.html" target="_blank" rel="noopener">共通問題を開く</a><a href="teacher.html" class="ghost-button" id="toCommon" hidden>共通のお品書きへ</a>
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="commonMenuPanel">
         <div class="section-title">
           <span class="badge">品</span>
           <div>
@@ -109,8 +115,8 @@
         <div class="section-title">
           <span class="badge">問</span>
           <div>
-            <h2>追加問題を作る</h2>
-            <p>先生がやらせたい問題を手入力で追加します。</p>
+            <h2 id="qFormTitle">追加問題を作る</h2>
+            <p><strong id="writeTarget"></strong>　空欄１語につき ___ を１つ入れます。</p>
           </div>
         </div>
         <div class="form-stack">
@@ -120,24 +126,24 @@
             <label>そばの量<select id="qLevel"></select></label>
           </div>
           <label>日本語
-            <input id="qJp" type="text" placeholder="例：彼女は毎日音楽を聴きますか。">
+            <input id="qJp" type="text" placeholder="例：私は今、家にいます。">
           </label>
-          <label>全文英文
-            <input id="qFull" type="text" placeholder="例：Does she listen to music every day?">
+          <label>完成英文
+            <input id="qFull" type="text" placeholder="例：I am at home now.">
           </label>
           <label>穴埋め英文
-            <input id="qBlank" type="text" placeholder="例：___ she ___ to music every day?">
+            <input id="qBlank" type="text" placeholder="例：I ___ at home now.">
           </label>
           <label>穴埋め答え
-            <input id="qAnswer" type="text" placeholder="例：Does listen">
+            <input id="qAnswer" type="text" placeholder="例：am">
           </label>
           <label>選択肢（/ 区切り）
-            <input id="qChoices" type="text" placeholder="Does / Do / listen / listens / listening">
+            <input id="qChoices" type="text" placeholder="am / are">
           </label>
           <label>解説
-            <textarea id="qExplanation" rows="4" placeholder="例：答えは「Does listen」です。Does を文のはじめに置き、後ろの動詞は原形 listen に戻します。"></textarea>
+            <textarea id="qExplanation" rows="4" placeholder="例：主語が I なので am を使います。at home は「家に」という意味です。"></textarea>
           </label>
-          <button class="primary-button" id="addQuestionBtn" type="button">追加問題に入れる</button>
+          <button class="primary-button" id="addQuestionBtn" type="button">追加問題に入れる</button><button class="ghost-button" type="button" id="cancelEdit" hidden>訂正をやめる</button><small id="qFeedback" role="status"></small><small id="inlineShared" role="status"></small>
         </div>
       </section>
 
@@ -180,17 +186,20 @@
           <div class="title-left">
             <span class="badge">一</span>
             <div>
-              <h2>追加問題の仕込み棚</h2>
-              <p>単元ごとに仕込み棚へ分け、生徒用では「先生からの一杯」として扱われます。</p>
+              <h2><span id="shelfTitle">追加問題の仕込み棚</span></h2>
+              <p>訂正したい問題の「編集欄へ送る」を押してください。</p>
             </div>
           </div>
-          <button class="ghost-button" id="clearQuestionsBtn" type="button">追加問題だけ削除</button>
+          <button class="ghost-button" id="clearQuestionsBtn" type="button">追加問題を全件削除</button>
         </div>
         <div id="teacherQuestionList" class="teacher-question-list"></div>
       </section>
     </section>
   </main>
 
-  <script src="teacher.js"></script>
+  <script src="campuses/index.js"></script>
+  <script src="campus.js?v=61d400a0d5b6"></script>
+  <script src="generator.js?v=8b41eb03370c"></script>
+  <script src="teacher.js?v=add7fb61663a"></script>
 </body>
 </html>

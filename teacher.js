@@ -1,22 +1,9 @@
 "use strict";
 
-const TEACHER_PACKAGE_KEY = "wankoSobaTeacherPackage:v1";
-const TEACHER_CLOUD_ENDPOINT = "/api/teacher-package";
+const TEACHER_PACKAGE_KEY = Campus.key;
+const TEACHER_CLOUD_ENDPOINT = Campus.endpoint;
 
-const GRAMMAR_UNITS = {
-  1: [
-    "be動詞の文①", "一般動詞の文①", "be動詞の文②", "一般動詞の文②", "be動詞のまとめ", "一般動詞の文のまとめ",
-    "名詞・代名詞の基本", "疑問詞を使った疑問文", "基本表現の広がり①", "存在構文", "方法をたずねる文", "現在進行形", "過去形の基本"
-  ],
-  2: [
-    "過去・進行形の発展", "接続詞 when", "未来表現", "接続詞 if", "助動詞・必要を表す文", "不定詞・動名詞",
-    "人にものを渡す・伝える文", "前置詞の基本", "接続詞と文をつなぐ表現", "It is 構文", "比較", "受け身"
-  ],
-  3: [
-    "受け身の発展", "人やものを説明する文", "現在完了", "関係代名詞", "thatを使う文・間接疑問文", "名詞を後ろから説明する文",
-    "不定詞の発展", "前置詞の発展", "仮定法"
-  ]
-};
+const GRAMMAR_UNITS = Wanko.units;
 
 const LEVELS = {
   small: "小盛り",
@@ -56,12 +43,12 @@ let sharedStatusError = false;
 function loadPackage() {
   try {
     const raw = localStorage.getItem(TEACHER_PACKAGE_KEY);
-    if (!raw) return createEmptyPackage();
+    if (!raw) return normalizePackage({});
     const parsed = JSON.parse(raw);
     return normalizePackage(parsed);
   } catch (error) {
     console.warn("教師用データの読み込みに失敗しました。", error);
-    return createEmptyPackage();
+    return normalizePackage({});
   }
 }
 
@@ -81,10 +68,13 @@ function normalizePackage(data) {
   next.menuOverrides = next.menuOverrides && typeof next.menuOverrides === "object" ? next.menuOverrides : {};
   next.questions = Array.isArray(next.questions) ? next.questions.map(normalizeQuestion).filter(Boolean) : [];
   next.editedQuestions = Array.isArray(next.editedQuestions) ? next.editedQuestions.map(normalizeEditedQuestion).filter(Boolean) : [];
+  if(Campus.code){next.campus=Campus.code;next.editedQuestions=[];next.menuOverrides={};}
   return next;
 }
 
 function savePackage(message = "保存しました。", options = {}) {
+  if(Campus.invalid)return;
+  if(Campus.code){teacherPackage.campus=Campus.code;teacherPackage.campusName=Campus.label();delete teacherPackage.folder;}
   teacherPackage.version = 3;
   teacherPackage.updatedAt = new Date().toISOString();
   localStorage.setItem(TEACHER_PACKAGE_KEY, JSON.stringify(teacherPackage));
@@ -111,7 +101,28 @@ function setSharedStatus(message, isError = false) {
   renderAll();
 }
 
+let editingId=null;
 function init() {
+  Campus.mount(true);
+  if(Campus.invalid){
+    document.querySelectorAll(".teacher-grid > section:not(#branchPanel)").forEach(el=>el.hidden=true);
+    return;
+  }
+  if(Campus.code){
+    $("#commonMenuPanel").hidden=true;$("#toCommon").hidden=false;
+    $("#clearBtn").hidden=true;
+    $("#exportBtn").textContent="この校舎の問題を書き出す";
+    $("#importBtn").textContent="この校舎の問題を取り込む";
+    const manual=$("#addQuestionBtn").closest("section"),shelf=$("#teacherQuestionList").closest("section");
+    shelf.classList.remove("teacher-wide-card");
+    $("#branchPanel").after(manual,shelf);
+    shelf.classList.add("folder-shelf");
+    $("#clearQuestionsBtn").textContent=Campus.label()+"の全問を削除";
+  }
+  $("#writeTarget").textContent="保存先　"+Campus.label();
+  $("#addQuestionBtn").textContent=Campus.label()+"に追加する";
+  $("#cancelEdit").onclick=clearManual;
+
   populateStaticSelects();
   bindEvents();
   loadMenuEditor();
@@ -124,16 +135,14 @@ function refreshLoadedView(){ loadMenuEditor(); renderAll(); }
 // URLを知っている利用者が共同で編集する。データを読み込んだ版を基に保存し、衝突時は上書きしない。
 let sharedTime = null, saveRunning = false, dirtyVersion = 0;
 const offline = location.protocol==="file:";
-const pendingKey="wanko:unsent";
+const pendingKey=Campus.pending;
 async function loadCloudPackage() {
   if(offline){setSharedStatus("このブラウザに保存します。別の端末への共有には公開先から開いてください。");return;}
   if(loadingSharedData||saveRunning)return;
   loadingSharedData=true;
   const version=dirtyVersion, before=localStorage.getItem(TEACHER_PACKAGE_KEY);
   try {
-    const r=await fetch(TEACHER_CLOUD_ENDPOINT+"?t="+Date.now(),{cache:"no-store"});
-    if(!r.ok)throw Error("読み込みに失敗しました。");
-    const data=await r.json();
+    const data=await Campus.getPackage();
     const remote=getCloudPackagePayload(data);
     if(version!==dirtyVersion||before!==localStorage.getItem(TEACHER_PACKAGE_KEY))return;
     const pending=localStorage.getItem(pendingKey);
@@ -148,12 +157,12 @@ async function loadCloudPackage() {
       } else {setSharedStatus("未送信の編集を再度保存します。");queueCloudSave();return;}
     }
     sharedTime=remote.updatedAt;
-    if(!remote.updatedAt && packageHasContent(teacherPackage)){
+    if(!remote.updatedAt && !teacherPackage.folder && packageHasContent(teacherPackage)){
       setSharedStatus("共有先は空です。この端末の内容を保持しています。");return;
     }
     teacherPackage=remote;
     localStorage.setItem(TEACHER_PACKAGE_KEY,JSON.stringify(remote));
-    setSharedStatus(`共有データを読み込みました。追加 ${remote.questions.length} 件、編集 ${remote.editedQuestions.length} 件${remote.updatedAt?"　"+new Date(remote.updatedAt).toLocaleString("ja-JP"):""}`);
+    setSharedStatus(remote.folder?Campus.label()+"の初期フォルダから読み込みました。":`共有データを読み込みました。追加 ${remote.questions.length} 件、編集 ${remote.editedQuestions.length} 件${remote.updatedAt?"　"+new Date(remote.updatedAt).toLocaleString("ja-JP"):""}`);
     refreshLoadedView();
   }catch(error){
     setSharedStatus("共有先に接続できません。このブラウザの保存データを使います。",true);
@@ -163,6 +172,7 @@ let opened=false;
 function hasSearchedLocally(){return opened;}
 function queueCloudSave(){
   if(offline){setSharedStatus("このブラウザに保存しました。端末間の共有はオフです。");return;}
+  setSharedStatus(Campus.label()+"に送信中です。");
   dirtyVersion++;
   localStorage.setItem(pendingKey,JSON.stringify({base:sharedTime}));
   window.clearTimeout(cloudSaveTimer);
@@ -175,7 +185,7 @@ async function saveCloudPackage(){
   try{
     const response=await fetch(TEACHER_CLOUD_ENDPOINT,{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({package:teacherPackage,expectedUpdatedAt:sharedTime})
+      body:JSON.stringify({campus:Campus.code,package:teacherPackage,expectedUpdatedAt:sharedTime})
     });
     if(response.status===409){
       setSharedStatus("別の人が先に保存しました。この端末の変更は未送信です。控えを作って共有データを再読み込みしてください。",true);
@@ -189,7 +199,7 @@ async function saveCloudPackage(){
       teacherPackage=normalizePackage(result.package);
       localStorage.setItem(TEACHER_PACKAGE_KEY,JSON.stringify(teacherPackage));
       localStorage.removeItem(pendingKey);
-      setSharedStatus(`共有先に保存しました。編集 ${teacherPackage.editedQuestions.length} 件　${new Date(sharedTime).toLocaleString("ja-JP")}`);
+      setSharedStatus(`${Campus.label()}に共有保存しました。追加 ${teacherPackage.questions.length} 件${Campus.code?"":"・共通問題の訂正 "+teacherPackage.editedQuestions.length+" 件"}　${new Date(sharedTime).toLocaleString("ja-JP")}`);
     }else{
       localStorage.setItem(pendingKey,JSON.stringify({base:sharedTime}));
     }
@@ -257,6 +267,13 @@ function renderAll() {
 }
 
 function renderStatus() {
+  $("#campusTitle").textContent="先生からの一杯　／　"+Campus.label();
+  $("#shelfTitle").textContent=Campus.label()+"の仕込み棚";
+  $("#liveShare").textContent=sharedStatusText;
+  $("#inlineShared").textContent=sharedStatusText;
+  $("#inlineShared").style.color=sharedStatusError?"#9f321a":"#27614a";
+  $("#clearQuestionsBtn").hidden=!teacherPackage.questions.length;
+  $("#liveShare").classList.toggle("has-error",sharedStatusError);
   const menuCount = Object.keys(teacherPackage.menuOverrides || {}).length;
   const secretCount = Object.values(teacherPackage.menuOverrides || {}).filter(item => item && item.secretEnabled !== false && String(item.secret || "").trim()).length;
   const questionCount = teacherPackage.questions.length;
@@ -301,6 +318,7 @@ function resetMenuEditor() {
 }
 
 function addManualQuestion() {
+  $("#qFeedback").textContent="";
   const question = normalizeQuestion({
     grade: Number($("#qGrade").value),
     unit: $("#qUnit").value,
@@ -317,15 +335,32 @@ function addManualQuestion() {
     showMessage("日本語・全文英文・穴埋め英文・答えを入力してください。", true);
     return;
   }
-  addQuestion(question, "追加問題に入れました。");
+  if(editingId){
+    if(!teacherPackage.questions.some(q=>q.id===editingId))return showMessage("編集元が見つかりません。もう一度選んでください。",true);
+    question.id=editingId;
+  }
+  if(!addQuestion(question,editingId?"訂正しました。":"追加問題に入れました。",editingId))return;
+  clearManual();
+}
+function clearManual(){
+  editingId=null;$("#qFormTitle").textContent="追加問題を作る";$("#cancelEdit").hidden=true;$("#addQuestionBtn").textContent=Campus.label()+"に追加する";
   ["qJp", "qFull", "qBlank", "qAnswer", "qChoices", "qExplanation"].forEach(id => $("#" + id).value = "");
 }
 
-function addQuestion(question, message) {
-  const map = new Map(teacherPackage.questions.map(q => [normalizeText(q.fullSentence), q]));
-  map.set(normalizeText(question.fullSentence), question);
-  teacherPackage.questions = [...map.values()].slice(-800);
+function addQuestion(question,message,replaceId=null) {
+  const issue=Wanko.scopeIssue(question);
+  if(issue){showMessage("単元を確認してください。"+issue,true);return false;}
+  if(!Wanko.consistent(question)){
+    showMessage("空欄は１語につき ___ を１つ入れ、答えを戻した文と完成英文を一致させてください。",true);return false;
+  }
+  const i=replaceId?teacherPackage.questions.findIndex(q=>q.id===replaceId):-1;
+  if(teacherPackage.questions.some((q,j)=>i!==j&&normalizeText(q.fullSentence)===normalizeText(question.fullSentence))){
+    showMessage("同じ英文がすでにあります。仕込み棚の「編集欄へ送る」で訂正できます。",true);return false;
+  }
+  if(i<0)teacherPackage.questions.push(question);
+  else teacherPackage.questions[i]=question;
   savePackage(message);
+  return true;
 }
 
 function normalizeQuestion(item) {
@@ -339,7 +374,8 @@ function normalizeQuestion(item) {
   const unit = item.unit || (GRAMMAR_UNITS[grade] || ["先生からの一杯"])[0];
   const level = LEVELS[item.level] ? item.level : "medium";
   const choices = Array.isArray(item.choices) ? item.choices.map(String).filter(Boolean) : splitChoices(String(item.choices || ""));
-  const finalChoices = choices.length ? unique([blankAnswer, ...choices]) : unique([blankAnswer, ...blankAnswer.split(/\s+/), "do", "does", "is", "are", "to"]);
+  const extra=choices.length?choices:["am","are","is","do","does","not","to","you","we"];
+  const finalChoices=unique([blankAnswer,...extra.filter(x=>x.split(/\s+/).every(w=>Wanko.allowed(unit,w,level)))]);
   return {
     id: item.id || `teacher-${hashCode(`${jp}|${fullSentence}`)}`,
     grade,
@@ -430,6 +466,7 @@ function renderQuestionList() {
 }
 
 function fillManualForm(q) {
+  editingId=q.id;$("#qFormTitle").textContent="問題を訂正する";$("#cancelEdit").hidden=false;$("#addQuestionBtn").textContent=Campus.label()+"の訂正を保存";
   $("#qGrade").value = q.grade;
   updateUnitSelect("qGrade", "qUnit");
   $("#qUnit").value = q.unit;
@@ -440,27 +477,28 @@ function fillManualForm(q) {
   $("#qAnswer").value = q.blankAnswer;
   $("#qChoices").value = q.choices.join(" / ");
   $("#qExplanation").value = q.explanation;
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  $("#qGrade").closest("section").scrollIntoView({behavior:"smooth"});
 }
 
 function deleteQuestion(index) {
+  if(!confirm(Campus.label(teacherPackage.campusName)+"のこの１問を削除しますか。"))return;
+  if(editingId===teacherPackage.questions[index].id)clearManual();
   teacherPackage.questions.splice(index, 1);
   savePackage("追加問題を削除しました。");
 }
 
 function clearQuestions() {
-  if (!confirm("追加問題だけをすべて削除しますか。")) return;
+  if (!confirm(Campus.label(teacherPackage.campusName)+"の追加問題だけをすべて削除しますか。")) return;
+  clearManual();
   teacherPackage.questions = [];
   savePackage("追加問題を削除しました。");
 }
 
 function clearAllData() {
-  if (!confirm("教師用のお品書き編集と追加問題をすべて初期化しますか。")) return;
+  if(Campus.code)return;
+  if (!confirm("共通のお品書きと追加問題・訂正をすべて初期化しますか。")) return;
   teacherPackage = createEmptyPackage();
-  localStorage.removeItem(TEACHER_PACKAGE_KEY);
-  renderAll();
-  loadMenuEditor();
-  showMessage("教師用データを初期化しました。");
+  clearManual();refreshLoadedView();savePackage("選択中の配布先を初期化しました。");
 }
 
 function readSourceFile(event) {
@@ -482,7 +520,10 @@ function importPackageFile(event) {
   reader.onload = () => {
     try {
       const parsed = JSON.parse(String(reader.result));
+      if((parsed.campus||"")!==Campus.code)throw Error("配布先が異なります。");
+      if(!confirm("配布先「"+Campus.label(teacherPackage.campusName)+"」をファイルの内容に入れ替えますか。"))return;
       teacherPackage = normalizePackage(parsed);
+      clearManual();refreshLoadedView();
       savePackage("配布用データを取り込みました。");
       loadMenuEditor();
     } catch (error) {
@@ -499,7 +540,7 @@ function exportPackage() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `wankosoba_haifuyou_data_${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = Campus.code?"questions.json":`wankosoba_${Campus.code||"common"}_${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -519,11 +560,12 @@ function makeSuggestions() {
   suggestions = [];
 
   const parsed = parseQuestionsFromText(text, grade, unit, level);
-  if (parsed.length) suggestions.push(...parsed);
+  if (parsed.length) suggestions.push(...parsed.filter(q=>q.unit===unit && Number(q.grade)===grade && q.level===level));
   suggestions.push(...makeTemplateSuggestions(text, grade, unit, level));
 
   const seen = new Set();
   suggestions = suggestions.map(normalizeQuestion).filter(Boolean).filter(q => {
+    if(Wanko.scopeIssue(q))return false;
     const key = normalizeText(q.fullSentence);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -549,80 +591,22 @@ function parseQuestionsFromText(text, grade, unit, level) {
   return [];
 }
 
-function makeTemplateSuggestions(text, grade, unit, level) {
-  const lower = text.toLowerCase();
-  if (unit.includes("be動詞")) return makeBeSuggestions(grade, unit, level);
-  if (unit.includes("一般動詞")) return makeGeneralVerbSuggestions(grade, unit, level);
-  if (unit.includes("疑問詞") || /what|where|when|who|how/.test(lower)) return makeWhSuggestions(grade, unit, level);
-  if (unit.includes("未来") || /will|going to/.test(lower)) return makeFutureSuggestions(grade, unit, level);
-  if (unit.includes("不定詞") || unit.includes("動名詞") || /to \w+|ing/.test(lower)) return makeInfinitiveSuggestions(grade, unit, level);
-  if (unit.includes("比較") || /than|as.+as|most/.test(lower)) return makeCompareSuggestions(grade, unit, level);
-  if (unit.includes("受け身") || /was|were|is|are/.test(lower) && /by/.test(lower)) return makePassiveSuggestions(grade, unit, level);
-  return makeGeneralVerbSuggestions(grade, unit, level);
-}
-
-function makeBeSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "私は中学生です。", "I am a junior high school student.", "I ___ a junior high school student.", "am", "主語が I なので am を使います。"),
-    q(grade, unit, level, "あなたは忙しいですか。", "Are you busy?", "___ you busy?", "Are", "be動詞の疑問文では be動詞を主語の前に出します。"),
-    q(grade, unit, level, "彼女は私の友達ではありません。", "She is not my friend.", "She ___ ___ my friend.", "is not", "be動詞の否定文は be動詞 + not で作ります。")
-  ];
-}
-
-function makeGeneralVerbSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "私は毎日英語を勉強します。", "I study English every day.", "I ___ English every day.", "study", "I が主語なので、動詞は原形の study を使います。"),
-    q(grade, unit, level, "あなたは朝に音楽を聴きますか。", "Do you listen to music in the morning?", "___ you ___ to music in the morning?", "Do listen", "I / you の一般動詞の疑問文では Do を使います。"),
-    q(grade, unit, level, "私の兄は毎日音楽を聴きますか。", "Does my brother listen to music every day?", "___ my brother ___ to music every day?", "Does listen", "主語が my brother なので Does を使い、動詞は原形 listen にします。"),
-    q(grade, unit, level, "彼女は放課後にテニスをしません。", "She doesn't play tennis after school.", "She ___ ___ tennis after school.", "doesn't play", "doesn't の後ろは動詞の原形です。")
-  ];
-}
-
-function makeWhSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "あなたは何を勉強しますか。", "What do you study?", "___ do you ___?", "What study", "what は『何』をたずねる疑問詞です。"),
-    q(grade, unit, level, "彼女はどこに住んでいますか。", "Where does she live?", "___ does she ___?", "Where live", "where は場所をたずねます。does の後ろは動詞の原形です。"),
-    q(grade, unit, level, "箱の中に本は何冊ありますか。", "How many books are there in the box?", "___ ___ books are there in the box?", "How many", "数をたずねるときは How many を使います。")
-  ];
-}
-
-function makeFutureSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "私は明日、英語を勉強するつもりです。", "I am going to study English tomorrow.", "I ___ ___ ___ study English tomorrow.", "am going to", "be going to + 動詞の原形で予定を表します。"),
-    q(grade, unit, level, "彼は明日、図書館へ行くでしょう。", "He will go to the library tomorrow.", "He ___ ___ to the library tomorrow.", "will go", "will の後ろは動詞の原形です。"),
-    q(grade, unit, level, "あなたは明日テニスをしますか。", "Will you play tennis tomorrow?", "___ you ___ tennis tomorrow?", "Will play", "will の疑問文では Will を文のはじめに置きます。")
-  ];
-}
-
-function makeInfinitiveSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "私は本を読みたいです。", "I want to read books.", "I want ___ ___ books.", "to read", "want の後ろに to + 動詞の原形を置きます。"),
-    q(grade, unit, level, "彼女は音楽を聴くことが好きです。", "She likes listening to music.", "She likes ___ to music.", "listening", "動名詞は動詞のing形で『〜すること』を表します。"),
-    q(grade, unit, level, "私にとって英語を勉強することは大切です。", "It is important for me to study English.", "It is important ___ ___ ___ study English.", "for me to", "It is + 形容詞 + for 人 + to の形です。")
-  ];
-}
-
-function makeCompareSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "この本はあの本よりおもしろいです。", "This book is more interesting than that one.", "This book is ___ ___ than that one.", "more interesting", "長めの形容詞では more + 形容詞 + than を使います。"),
-    q(grade, unit, level, "彼は私より背が高いです。", "He is taller than I.", "He is ___ than I.", "taller", "比較級 + than で『〜より…』を表します。"),
-    q(grade, unit, level, "この本はあの本と同じくらい新しいです。", "This book is as new as that one.", "This book is ___ ___ ___ that one.", "as new as", "as + 原級 + as で『同じくらい…』を表します。")
-  ];
-}
-
-function makePassiveSuggestions(grade, unit, level) {
-  return [
-    q(grade, unit, level, "この本は多くの人に読まれています。", "This book is read by many people.", "This book ___ ___ by many people.", "is read", "受け身は be動詞 + 過去分詞で作ります。"),
-    q(grade, unit, level, "その窓は昨日割られました。", "The window was broken yesterday.", "The window ___ ___ yesterday.", "was broken", "過去の受け身では was / were + 過去分詞を使います。"),
-    q(grade, unit, level, "その机は日本で作られました。", "The desk was made in Japan.", "The desk ___ ___ in Japan.", "was made", "by を使わない受け身表現もあります。")
-  ];
-}
-
-function q(grade, unit, level, jp, fullSentence, blankSentence, blankAnswer, explanation) {
-  return normalizeQuestion({
-    grade, unit, level, jp, fullSentence, blankSentence, blankAnswer,
-    choices: buildChoices(blankAnswer), explanation
-  });
+function makeTemplateSuggestions(text,grade,unit,level){
+  // 教材中のキーワードは、選択単元の中での優先順位にだけ使う。
+  const words=new Set(text.toLowerCase().match(/[a-z]{3,}/g)||[]);
+  const pool=Wanko.catalogue(unit,grade,level);
+  const matches=pool.filter(q=>q.fullSentence.toLowerCase().split(/[^a-z]+/).some(w=>words.has(w))||
+    (q.topic&&text.includes(q.topic))||text.includes(q.form));
+  const out=[],seen=new Set();
+  for(const list of [matches,pool]){
+    for(const row of Wanko.varied(list)){
+      if(seen.has(row.key))continue;
+      seen.add(row.key);
+      out.push({...row,id:"teacher-"+row.id});
+      if(out.length===12)return out;
+    }
+  }
+  return out;
 }
 
 function renderSuggestions() {
@@ -670,11 +654,6 @@ function splitChoices(value) {
   return String(value || "").split(/[\/、,，\n]+/).map(v => v.trim()).filter(Boolean);
 }
 
-function buildChoices(answer) {
-  const base = answer.split(/\s+/).filter(Boolean);
-  return unique([...base, answer, "do", "does", "is", "are", "was", "were", "to", "ing", "not"]);
-}
-
 function unique(list) {
   return [...new Set(list.map(v => String(v).trim()).filter(Boolean))];
 }
@@ -701,6 +680,7 @@ function matchLine(text, regex) {
 }
 
 function showMessage(message, isError = false) {
+  if($("#qFeedback"))$("#qFeedback").textContent=message;
   const target = $("#syncMessage");
   target.textContent = message;
   target.style.color = isError ? "#982d22" : "#65513e";

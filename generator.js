@@ -1,5 +1,5 @@
 "use strict";
-// 英文法わんこそば 3.22　出題・編集共通の対訳データと文型。
+// 英文法わんこそば 3.25　出題・編集共通の対訳データと文型。
 // 各場面の目的語と動詞は対で扱う。 [ ] は採点対象。離れた空欄も記述順に展開する。
 globalThis.Wanko = (() => {
   const levels = ["small","medium","large","extra"];
@@ -146,6 +146,285 @@ device|devices|装置|台|tested|試験され
 advertisement|advertisements|広告|枚|printed|印刷され
 financial report|financial reports|財務報告書|通|published|公表され`
   ].map(s=>rows(s).map(([n,pl,j,c,pp,pj],i)=>({n,pl,j,c,pp,pj,i})));
+  const units = {
+    1: [
+      "be動詞の文①", "一般動詞の文①", "be動詞の文②", "一般動詞の文②", "be動詞のまとめ", "一般動詞の文のまとめ",
+      "名詞・代名詞の基本", "疑問詞を使った疑問文", "基本表現の広がり①", "存在構文", "方法をたずねる文", "現在進行形", "過去形の基本"
+    ],
+    2: [
+      "過去・進行形の発展", "接続詞 when", "未来表現", "接続詞 if", "助動詞・必要を表す文", "不定詞・動名詞",
+      "人にものを渡す・伝える文", "前置詞の基本", "接続詞と文をつなぐ表現", "It is 構文", "比較", "受け身"
+    ],
+    3: [
+      "受け身の発展", "人やものを説明する文", "現在完了", "関係代名詞", "thatを使う文・間接疑問文", "名詞を後ろから説明する文",
+      "不定詞の発展", "前置詞の発展", "仮定法"
+    ]
+  };
+  // 学年内の順も含む。語彙の難易度はこの判定に使わない。
+  const order=Object.values(units).flat();
+// 特盛りの問題・解説と裏のお品書きは同じ単元表を参照する。
+// 各行はテーマ、形、表のお品書きへの補足、意味と組み立て方、見分け方、誤答候補。
+const lessons=rows(`be と「すること」|主語 ＋ be ＋ to ＋ 原形|「私は」なら I を書き、すぐ後ろに am を置きます。「あなたは」「私たちは」には are。場所を続けてもこの組み合わせは同じです。|I am a student. の a student と同じ位置に、目標や役割の中身を置けます。「私の目標＝〜すること」と等号で考え、内容を to から始めます。|My goal の中心は単数の goal。持ち主が I でも am にはなりません。to の次は原形です。|am are be was for doing
+以前の習慣|used to ＋ 原形 / did not use to ＋ 原形|ふだんの行動を表す文では動詞をそのまま置きます。否定では動詞の前に don’t を入れ、疑問では Do を主語の前へ移します。|過去に繰り返し、今は変わったことを表します。「以前は〜していた」は used to。その時だけしたことには普通の過去形を使います。|did が過去を引き受けたら use に戻します。be used to doing は「〜に慣れている」という別の表現です。|use used using is did was
+可能性と確実性|be likely / certain ＋ to ＋ 原形|人物は he / she、指し示すものは this / that。どれも一人・一つなので is。尋ねるときは Is を前へ出します。|She is careful. と同じ位置に likely や certain を置き、その後に「何をしそうか」を to で足します。likely は見込み、certain は強い確信です。|likely はここでは形容詞です。She likely to ... として is を落とさないようにします。|are be was for that likely certain
+ひとまとまりの主語|Each of ＋ 複数名詞 ＋ 単数の動詞|肯定文で he plays としたら、疑問文では Does he play ...?。三人称単数の印は does に移るので play に戻ります。|前置詞 of の直後にある複数名詞をいったん隠します。Each は「一人ひとり」、One は「一人」。どちらも主語の中心は単数です。|直前の members の s に惑わされないこと。否定文を作るときも does not ＋ 原形です。|do does have are of from
+時制と態に合わせる be|be responsible for / be required to|am・is・are は、主語で選びます。次に否定なら not、疑問なら主語と be の順を逆にします。|responsible は責任がある状態。required は「求められている」という受け身です。主語の役割を見分けてから、be の数と時制を決めます。|責任の内容は前置詞 for ＋ ing形、求められた行動は to ＋ 原形。後ろの形までを一組にします。|is was were be for to of
+一般動詞を強調する do|do / does / did ＋ 原形|主語と動詞を一組で確認します。I / you / we と he / she では、疑問文と否定文の助け役も変わります。|相手の予想や疑いに対して「確かに〜する」「実際に〜した」と強めるとき、肯定文でも動詞の直前に do 系の語を置きます。|現在の she は does、過去なら主語に関係なく did。その後の動詞は時制の印を重ねず原形にします。|do does did has was been
+同じものか、別のものか|it / one / another|人を表す語は置く場所で変えます。文の主語は she、名詞の前は her、動詞の後ろは her、「彼女のもの」は hers です。|同じものをもう一度指すなら it。同じ種類のものを一つなら one。さらに別の一つなら another。対象を指で示せるか考えます。|the other は二つのうち残った一つ。前に出た名詞が単数でも、何を指すかで代名詞が変わります。|it one another other ones them
+疑問詞を含む挿入疑問|疑問詞 ＋ do you think ＋ 主語 ＋ 動詞|聞きたい情報を最初に置きます。何冊なら How many books をまとめて前へ。その後は普段の疑問文と同じ語順です。|まず「いつ〜すると思いますか」から「と思いますか」を外します。聞きたい時を先頭に出し、do you think を入れ、残りは主語から並べます。|後半を will they にすると疑問の語順が二重になります。do you think の後ろは they will です。|does did thinks will do is
+命令文から条件と結果へ|命令文 ＋ and / or ＋ 主語 ＋ will …|命令文は原形で始めます。禁止は Don’t を足します。can の文では主語が誰でも動詞の原形を選びます。|命令に従った結果が続くなら and、従わなかった結果が続くなら or。「そうすれば」「さもないと」のどちらに当たるかを考えます。|or を「または」と機械的に訳さず、前半をしない場合に後半が起こるかを確かめます。|and or if but would can
+存在と見込み|There seems to be / There used to be|先に場所を探し、次にそこにある物を数えます。１つなら There is、２つ以上なら There are。疑問文は Is / Are から始めます。|There is の is を seem to be に替えると「あるようだ」。以前だけあったものは used to be で表します。|後ろが単数なら seems、複数なら seem。どちらも to の次は be のままです。|seem seems is are been to
+手段を説明する|by ＋ ing形 / without ＋ ing形|How do you ...? はいつもの方法、How can I ...? は自分に可能な方法を聞きます。主語を決めてから選びます。|「どうやって」への答えは by ＋ ing形で表せます。ある手段を使わずに行うときは without ＋ ing形に変えます。|by も without も前置詞です。動詞の意味を続けるなら、名詞の働きをする ing形にします。|by without for to through with
+進行中の受け身|am / is / are ＋ being ＋ 過去分詞|今している動作を見つけて ing形にし、その前に主語に合う be を置きます。否定の not は be のすぐ後ろです。|「今している」と「今されている」を区別します。受け身の be ＋ 過去分詞の be を進行形にすると、is being ＋ 過去分詞になります。|being は進行中、been は完了形で使います。最初の be を主語に合わせることも忘れずに。|is are was being been be
+過去より前の出来事|had ＋ 過去分詞|昨日や先週などの時を確認します。一般動詞の否定は didn’t ＋ 原形。be動詞のときは was / were の後ろに not です。|過去の出来事が二つあるとき、基準となる過去を決めます。その時点ですでに済んでいたことには had ＋ 過去分詞を使います。|日本語に出てくる順で決めず、先に起きた動作を確認します。主語が一人でも複数でも had です。|had have has did was been
+過去のある時点までの継続|had been ＋ ing形|ある時点で進行中なら was / were ＋ ing形です。過去の状態だけなら was / were の後ろに状態や場所を続けます。|過去の基準点からさらに前へさかのぼります。「そのときまでずっと作業していた」なら進行形の be を過去完了の had been にします。|was doing はその瞬間の様子です。had been doing はその時点までの長さや積み重ねを意識します。|was were have had being been
+時を表す接続表現|as soon as / by the time|when の直後には「いつ」の内容を主語から書きます。文頭に when のまとまりを置いた場合は、区切りにコンマを打ちます。|直後の行動なら as soon as「〜するとすぐに」。完了の期限なら by the time「〜するころまでに」を使います。|未来の話でも時を表す節は現在形にします。未来を表す will は結果を述べる側に置きます。|as soon when until by time that
+未来の途中と完了|will be ＋ ing形 / will have ＋ 過去分詞|will の後ろは原形。be going to は予定を表すときによく使います。主語が変わると最初の be も変わります。|明日のある時刻に作業中なら未来進行形。その時刻までに済んでいるなら未来完了形。時刻を点と見て、動作がその点と重なるかを考えます。|at は時点、by は期限。will の直後は原形なので、主語が she でも be / have を使います。|is has be have been being
+条件を絞る|unless / as long as|「もし」に続く条件と、その結果を分けます。明日のことでも if の直後の節は現在形です。|unless は「〜しない限り」で if ... not に近い意味。as long as は「〜するという条件で」。条件の肯定・否定を先に確かめます。|unless の中にさらに not を加えると条件が逆転します。未来の条件にも通常は現在形を使います。|unless if as long until when
+過去への判断|should have / must have ＋ 過去分詞|must not は禁止、don’t have to は不要。「してはいけない」と「しなくてもいい」を言い分けます。|もう変えられない過去に対し、should have は「すればよかった」、must have は「したに違いない」。判断の種類を最初に選びます。|助動詞の後ろに過去形は置きません。have は原形、その後の動詞を過去分詞にします。|should must have has had ought
+行動を覚えているか|remember doing / remember to do|「〜したい」なら want to do、「〜するのを楽しむ」なら enjoy doing。どの動詞の後ろかで形を選びます。|すでにした行動の記憶なら remember doing。これからすることを忘れないなら remember to do。思い出す時点に対する前後関係が鍵です。|remembered to do は忘れずに実行したという意味。過去形の remembered だけで後ろを ing形と決めないようにします。|remember remembered remembering to for of
+伝える相手と内容|explain 内容 to 人 / provide 人 with 物|give 人 物 の順では、受け取る人を先に置きます。give 物 to 人 の順なら to で受け手を示します。|似た意味でも動詞によって語順が異なります。explain は内容を先に、provide A with B は受け取る人を先に置きます。|explain me ... とはしません。「私に」は to me。provide の場合は人の後ろの with が目印です。|to for with about of from
+期限と継続|by / until / no later than|時刻は at、曜日は on、月や年は in。場所の前置詞は、地点・面・空間のどれを意識するかで判断します。|期限までのどこかで一度完了するなら by。状態や行動がその時刻まで続くなら until。no later than は最終期限をはっきり示します。|「まで」と「までに」の違いに注目。提出は完了する動作、待つことは続く動作として考えます。|by until since for later earlier than
+譲歩の表し方|although ＋ 文 / despite ＋ 名詞|because で理由を述べ、think that の後ろには考えた内容を書きます。どちらも後ろに主語と動詞のそろった文が続きます。|予想に反する結果を伝えるとき、後ろが主語と動詞なら although、名詞のまとまりなら despite。「〜にもかかわらず」は共通です。|although と but を同じ文の二つの節の先頭に重ねません。despite の直後には of を置きません。|although despite because of but however
+形式主語と人の評価|It is ＋ 形容詞 ＋ of / for 人 ＋ to …|長い to 以下を最後に移し、先頭に It を置きます。「だれがするか」は for 人 で示します。|親切、賢明など行動から人を評価するときは of。行動自体の難しさや必要性を述べるときは for を使います。|You are kind. と言い換えられるなら of you。必要なのは行動であれば necessary for you です。|of for with by to on
+比較の強調と倍数|much ＋ 比較級 / twice as … as|二つの差は比較級 ＋ than、同程度なら as ＋ 原級 ＋ as、集団の一番なら the ＋ 最上級で示します。|差が大きいときは比較級の前に much を置きます。「２倍」は twice を as ... as の前へ。何と何を比べるかをそろえます。|比較級を very で強めません。twice as の後ろに置くのは比較級ではなく原級です。|much very more as than twice
+完了した受け身|has / have been ＋ 過去分詞|主語が動作を受ける側なら、be動詞の後ろに過去分詞を置きます。だれがしたかを示す場合は by を使います。|今の結果に注目した「もう〜された」です。受け身の be を現在完了にし、has been または have been の後ろに動作の過去分詞を続けます。|主語と数を合わせるのは最初の has / have。been を省くと、主語が動作を行う意味に変わります。|has have is was been being
+
+助動詞と過去の受け身|should / must ＋ have been ＋ 過去分詞|未来の受け身は will be ＋ 過去分詞。will のすぐ後ろは be の原形で、次の動詞がされる内容を表します。|過去にされるべきだったなら should、されたに違いないなら must。過去を表す have と、受け身に必要な been を順に続けます。|助動詞 → 完了 → 受け身の順を守ります。should be done と should have been done では、基準の時が違います。|should must have has be been being
+人に頼んでしてもらう|have / get ＋ 物 ＋ 過去分詞|make 人 形容詞 では「人＝その状態」、let 人 原形 では「人がその動作をする」という関係を読み取ります。|自分の代わりにだれかに作業をしてもらうとき、have や get の後ろに作業の対象を置き、対象が何をされるかを過去分詞で示します。|have 人 do と have 物 done を比べます。人は行う側、物はされる側なので最後の形が変わります。|had got have has was were
+完了形と経験の回数|This is the first / second time ＋ 主語 ＋ have / has ＋ 過去分詞|過去のある時から今までをつなぐのが現在完了。期間なら for、始まりの時点なら since を使います。|「今回で初めて」「今回で２度目」は、今までに何回したかを数えます。This is の後ろで回数を示し、経験の中身を現在完了で続けます。|前半の is を後半に引きずらないこと。後半の助動詞は実際に経験した人に合わせます。|has have had did is was
+所有と場所の関係詞|whose ＋ 名詞 / where ＋ 完全な文|人には who、物には which を使って名詞を後ろから説明します。後ろの文に主語がないか、目的語がないかを見ます。|「その人の報告書」なら his / her report の所有部分を whose にします。場所で起きたことを述べるなら、そこでという意味の where を使います。|where の後ろには主語・動詞・必要な目的語がそろいます。whose の直後には必ず所有される名詞が続きます。|who whom whose where which that
+答えが二択の間接疑問|whether / if ＋ 主語 ＋ 動詞|文の中に疑問文を入れるときは、疑問詞の後ろを「主語＋動詞」に戻します。文全体が質問なら末尾に ? を付けます。|はい・いいえで答えられる内容を「〜かどうか」として埋め込むときは whether や if を使います。選択肢を明示するなら whether or not が便利です。|whether or not の語順なら先頭は whether。後ろで did they や will she と倒置しません。|whether if that what or not
+分詞構文と動作の順序|Having ＋ 過去分詞 / 過去分詞から始まる句|名詞の後ろで、その名詞がする動作は ing形、される動作は過去分詞。どちらも直前の名詞に戻して読みます。|分詞のまとまりを文頭に置き、主節の状況を補足できます。先に済ませた動作は Having ＋ 過去分詞。主語が受ける動作なら過去分詞から始めます。|分詞の動作主と主節の主語を合わせます。「分析を終えて」の直後には、実際に分析した人や組織を置きます。|Having Being Have Had After When
+不定詞の時と受け身|seem to have ＋ 過去分詞 / need to be ＋ 過去分詞|疑問詞の後ろに to ＋ 原形を置くと「何をするか」「どうするか」。ask 人 to の人は実際に行動する人です。|「今そう思える」より前のことは to have done。必要な作業を受ける物を主語にするときは need to be done とします。|to have done は時のずれ、to be done は動作の向きがポイントです。最初に主語が作業をするのかを確認します。|to have has be been being
+to が前置詞になる表現|look forward to / object to ＋ ing形|動詞や形容詞と前置詞を一組で覚えます。たとえば be good at の後ろは得意な物や活動です。|楽しみにする対象、反対する対象を前置詞 to の後ろに置きます。活動を置くときは ing形にして、名詞と同じように扱います。|to の後ろに it を置けるか試します。look forward to it と言えるので、この to は不定詞の印ではありません。|for at of to with by
+過去の事実に反する仮定|If ＋ 主語 ＋ had 過去分詞, 主語 ＋ would / could have 過去分詞|今の事実と違うことを想像するとき、if 側を過去形、結果を would / could ＋ 原形にします。|「あの時〜していたら」と、実際には起きなかった過去を想像します。条件側を had done にし、結果側に would have done を置きます。実現できた可能性なら could have done です。|if の直後の節に would を置かないようにします。今の想像と過去の後悔を、時を示す語句から区別します。|had have has would could will`).map(([title,rule,bridge,why,tip,wrong])=>({title,rule,bridge,why,tip,wrong:wrong.split(" ")}));
+const lesson=unit=>lessons[order.indexOf(unit)];
+// 不自然な目的語の組み合わせを避けるため、名詞・動詞・和訳は固定した組で持つ。
+const projects=rows(`report|報告書|review|再検討
+proposal|提案書|revise|修正
+schedule|日程表|adjust|調整
+manual|手引書|translate|翻訳
+survey|アンケート|design|設計
+contract|契約書|check|確認
+website|ウェブサイト|update|更新
+budget|予算案|prepare|作成
+document|文書|edit|編集
+application|申請書|process|処理
+plan|計画案|improve|改善
+article|記事|publish|公開
+poster|ポスター|print|印刷
+product|製品|inspect|検査
+device|装置|test|試験
+model|模型|repair|修理`);
+function advancedRows(unit,add){
+  const idx=order.indexOf(unit),l=lessons[idx];
+  for(const [i,[n,nj,v,x]] of projects.entries()){
+    const noun="the "+n,N="The "+n,j="その"+nj;
+    const pp=v+(v.endsWith("e")?"d":"ed"),ing=v.replace(/e$/,"")+"ing",vs=v+(/(s|sh)$/.test(v)?"es":"s");
+    const a=v+" "+noun,done=pp+" "+noun,doing=ing+" "+noun;
+    const b=j+"を"+x,doJ=b+"する",pastJ=b+"した",pass=j+"は"+x;
+    let k=0;
+    function ex(ja,en,hint="",why="",alt=""){
+      k++;
+      const f=l.title+"・"+k;
+      const variation=alt||ja.replace(/ありませんでした。$/,"なかったんだ。").replace(/が一つあるようです。$/,"が一つありそうだよ。").replace(/してもらいました。$/,"してもらったんだ。").replace(/事務所です。$/,"事務所なんだ。").replace(/休憩を取りました。$/,"ひと休みしたよ。").replace(/しました。$/,"したんだ。").replace(/しています。$/,"してるよ。").replace(/でした。$/,"だったんだ。").replace(/でしょう。$/,"だろうね。").replace(/ます。$/,"ますよ。").replace(/ことです。$/,"ことなんだ。").replace(/必要です。$/,"必要なんだ。").replace(/済みです。$/,"済みだよ。").replace(/確実です。$/,"確実だよ。").replace(/ません。$/,"ませんよ。").replace(/ましたか。$/,"ましたか？");
+      add(f,n,ja,en,why||l.why+" "+l.tip,[...l.wrong,v,pp,ing,vs],hint+((en.includes("["+v+"]")||en.includes(" "+v+"]")||en.includes(" "+pp+"]")||en.includes(" "+ing+"]")||en.includes(" "+vs+"]")||en.includes("["+pp+"]")||en.includes("["+vs+"]")||en.includes("["+cap(v)+"]")||en.includes("["+cap(pp)+" by]"))?"　動詞の原形　"+v:""),{advanced:true,alt:variation!==ja?variation:"",lesson:l.title});
+    }
+    switch(idx){
+
+    case 0:
+      ex(`私の目標は今週中に${doJ}ことです。`,`My goal [is to ${v}] ${noun} this week.`,`goal と ${v} を使う`,"",`今週中に${doJ}のが私の目標です。`);
+      ex(`私たちの役割は会議の前に${doJ}ことです。`,`Our role [is to ${v}] ${noun} before the meeting.`,`role と ${v} を使う`);break;
+    case 1:
+      ex(`以前、私は毎年${b}していました。`,`I [used to ${v}] ${noun} every year.`,"以前の習慣を表す表現を使う","",`昔は毎年、私が${b}していたんだ。`);
+      ex(`以前、私たちは${doJ}習慣がありませんでした。`,`We [did not use to ${v}] ${noun}.`,"did で始まる否定の形を使う");break;
+    case 2:
+      ex(`彼女が明日${doJ}可能性は高いです。`,`She [is likely to ${v}] ${noun} tomorrow.`,"likely を使う","",`彼女、明日には${b}しそうだね。`);
+      ex(`彼が今月中に${doJ}のは確実です。`,`He [is certain to ${v}] ${noun} this month.`,"certain を使う");break;
+    case 3:
+      ex(`チームのメンバーは一人ひとり、${b}します。`,`[Each of] the team members [${vs}] ${noun}.`,"Each で始める");
+      ex(`職員の一人が月曜日に${b}します。`,`[One of] the staff members [${vs}] ${noun} on Monday.`,"One で始める");break;
+    case 4:
+      ex(`私たちには${doJ}責任があります。`,`We [are responsible for ${ing}] ${noun}.`,"responsible を使う","",`${doJ}責任は私たちにあるんだ。`);
+      ex(`彼女は今日中に${doJ}よう求められています。`,`She [is required to ${v}] ${noun} today.`,"require の受け身を使う");break;
+    case 5:
+      ex(`彼女は毎年、確かに${b}しています。`,`She [does ${v}] ${noun} every year.`,"do の仲間を使って動詞を強める");
+      ex(`私は昨日、実際に${b}しました。`,`I [did ${v}] ${noun} yesterday.`,"do の仲間を使って動詞を強める","",`昨日、私がちゃんと${b}したよ。`);break;
+    case 6:
+      ex(`私は新しい${nj}が必要なので、来週一つ手に入れます。`,`I need a new ${n}, so I will get [one] next week.`,"代名詞１語");
+      ex(`彼女は${nj}を一つ見つけ、それを私に見せました。`,`She found ${article(n)} and showed [it] to me.`,"同じものを指す代名詞１語");break;
+    case 7:
+      ex(`彼らはいつ${doJ}とあなたは思いますか。`,`[When do you think] they [will ${v}] ${noun}?`,"think と will を使う","",`彼ら、いつ${doJ}と思う？`);
+      ex(`彼女はなぜ${pastJ}とあなたは思いますか。`,`[Why do you think] she [${pp}] ${noun}?`,"think を使う","",`彼女、どうして${pastJ}んだと思う？`);break;
+    case 8:
+      ex(`今日${b}しなさい。そうすれば明日は時間に余裕ができます。`,`[${cap(v)}] ${noun} today, [and] you [will have] more time tomorrow.`,"命令文で始め、have を使う");
+      ex(`今すぐ${b}しなさい。さもないと締め切りに間に合いません。`,`[${cap(v)}] ${noun} now, [or] you [will miss] the deadline.`,"命令文で始め、miss を使う");break;
+    case 9:
+      ex(`${nj}には問題が一つあるようです。`,`[There seems to be] a problem with ${noun}.`,"There で始めて seem を使う");
+      ex(`以前はこの事務所に${nj}が一つありました。`,`[There used to be] ${article(n)} in this office.`,"There で始め、以前の状態を伝える");break;
+    case 10:
+      ex(`私たちは早めに${doJ}ことで時間を節約できます。`,`We can save time [by ${ing}] ${noun} early.`,"手段を表す前置詞を使う","",`早めに${b}しておけば、私たちは時間を節約できるよ。`);
+      ex(`${b}せずに、どうすれば私たちは先に進めますか。`,`How can we move forward [without ${ing}] ${noun}?`,"「〜せずに」をひとまとまりで");break;
+    case 11:
+      ex(`${pass}されているところです。`,`${N} [is being ${pp}] right now.`,"進行中の受け身を使う","",`今ちょうど、${j}が${x}されているよ。`);
+      ex(`${j}は今、ここで${x}されているのですか。`,`[Is] ${noun} [being ${pp}] here now?`,"進行中の受け身を使う","",`今ここで${j}が${x}されてるの？`);break;
+    case 12:
+      ex(`部長が到着したとき、私たちはすでに${b}していました。`,`We [had already ${pp}] ${noun} when the manager arrived.`,"already を使う");
+      ex(`昨日の正午までに、彼女はまだ${b}していませんでした。`,`She [had not ${pp}] ${noun} by noon yesterday.`,"正午の時点での未完了を表す","",`昨日の昼の12時には、彼女はまだ${b}してなかったよ。`);break;
+    case 13:
+      ex(`私が電話したとき、彼はすでに２時間ずっと${b}していました。`,`He [had been ${ing}] ${noun} for two hours when I called.`,"その時まで続いていた作業を表す");
+      ex(`会議が始まるまで、私たちはどのくらいの間ずっと${b}していましたか。`,`How long [had] we [been ${ing}] ${noun} before the meeting started?`,"過去完了進行形で尋ねる");break;
+    case 14:
+      ex(`私たちは${b}したらすぐにあなたに連絡します。`,`We will contact you [as soon as] we [${v}] ${noun}.`,"「すぐに」を表す３語を使う","",`${b}したら、私たちからすぐに連絡するね。`);
+      ex(`あなたが帰ってくるころまでに、私は${b}し終えているでしょう。`,`[By the time] you return, I [will have ${pp}] ${noun}.`,"By で始める");break;
+    case 15:
+      ex(`明日のこの時間、私たちは${b}している最中でしょう。`,`We [will be ${ing}] ${noun} at this time tomorrow.`,"未来の途中を表す");
+      ex(`来週の金曜日までには、彼女は${b}し終えているでしょう。`,`She [will have ${pp}] ${noun} by next Friday.`,"未来の完了を表す");break;
+    case 16:
+      ex(`私たちが${b}しない限り、この事業は先に進めません。`,`[Unless] we [${v}] ${noun}, this project cannot move forward.`,"接続詞１語で始める");
+      ex(`あなたが${doJ}という条件なら、私は協力します。`,`I will help [as long as] you [${v}] ${noun}.`,"as で始まる条件表現を使う");break;
+    case 17:
+      ex(`私はもっと早く${b}すべきでした。`,`I [should have ${pp}] ${noun} earlier.`,"過去の後悔を表す","",`もっと早く${b}しておけばよかったな。`);
+      ex(`彼らは昨日${b}したに違いありません。`,`They [must have ${pp}] ${noun} yesterday.`,"過去について強く推測する");break;
+    case 18:
+      ex(`私は昨年${pastJ}ことを覚えています。`,`I [remember ${ing}] ${noun} last year.`,"remember を使う");
+      ex(`私は昨日忘れずに${b}しました。`,`I [remembered to ${v}] ${noun} yesterday.`,"remember を使う","",`昨日、私は${doJ}のを忘れなかったよ。`);break;
+    case 19:
+      ex(`彼女は${nj}の目的を私たちに説明しました。`,`She [explained] the purpose of ${noun} [to us].`,"explain を使う");
+      ex(`先生は私たちに${nj}の見本を提供してくれました。`,`The teacher [provided us with] a sample ${n}.`,"provide を使う");break;
+    case 20:
+      ex(`遅くとも金曜日までに${b}してください。`,`Please ${a} [no later than] Friday.`,"no で始める３語");
+      ex(`私は金曜日まで${doJ}のを待ちます。`,`I will wait [until] Friday to ${a}.`,"継続の終点を示す１語","",`${doJ}のは金曜まで待つよ。`);break;
+    case 21:
+      ex(`時間がほとんどなかったにもかかわらず、私たちは${b}しました。`,`[Although] we had little time, we ${done}.`,"A で始まる接続詞を使う");
+      ex(`時間が足りなかったにもかかわらず、彼女は${b}しました。`,`[Despite] the lack of time, she ${done}.`,"D で始まる前置詞を使う");break;
+    case 22:
+      ex(`あなたが私のために${b}してくれたのは親切でした。`,`It was kind [of you to ${v}] ${noun} for me.`,"kind に続ける","",`私のために${b}してくれるなんて、親切だったね。`);
+      ex(`私たちが今日中に${doJ}ことは必要です。`,`It is necessary [for us to ${v}] ${noun} today.`,"必要な行動を表す");break;
+    case 23:
+      ex(`この${nj}を${x}するのは私が予想したよりずっと簡単です。`,`It is [much easier than] I expected to ${v} this ${n}.`,"much を使う");
+      ex(`この${nj}を${x}するには、あの${nj}の２倍の時間がかかります。`,`It takes [twice as long] to ${v} this ${n} [as] it does to ${v} that one.`,"twice を使う");break;
+    case 24:
+      ex(`${pass}済みです。`,`${N} [has already been ${pp}].`,"already を使う","",`${j}なら、もう${x}されてるよ。`);
+      ex(`${j}はもう${x}されましたか。`,`[Has] ${noun} [been ${pp}] yet?`,"今までに完了したかを尋ねる","",`${j}、もう${x}された？`);break;
+    case 25:
+      ex(`${j}は先週${x}されるべきでした。`,`${N} [should have been ${pp}] last week.`,"過去の義務を表す");
+      ex(`${j}はすでに${x}されたに違いありません。`,`${N} [must have been ${pp}] already.`,"過去の事実を強く推測する");break;
+    case 26:
+      ex(`私は昨日、専門家に${b}してもらいました。`,`I [had] ${noun} [${pp}] by a specialist yesterday.`,"have の過去形を使う");
+      ex(`彼女は来週${b}してもらう予定です。`,`She will [get] ${noun} [${pp}] next week.`,"get を使う");break;
+    case 27:
+      ex(`私が${doJ}のは今回が初めてです。`,`This is [the first time] I [have ${pp}] ${noun}.`,"first を使う","",`私、${doJ}のは初めてなんだ。`);
+      ex(`彼女が${doJ}のは今回が２回目です。`,`This is [the second time] she [has ${pp}] ${noun}.`,"second を使う");break;
+    case 28:
+      ex(`昨日私たちが見た${nj}の持ち主の女性を覚えていますか。`,`Do you remember the woman [whose] ${n} we saw yesterday?`,"所有を表す関係詞");
+      ex(`ここは私たちが${pastJ}事務所です。`,`This is the office [where] we ${done}.`,"関係副詞１語");break;
+    case 29:
+      ex(`私は彼らが明日${doJ}かどうかわかりません。`,`I do not know [whether] they [will ${v}] ${noun} tomorrow.`,"w で始まる接続詞を使う");
+      ex(`あなたが${pastJ}かどうか私に教えてください。`,`Please tell me [whether or not] you [${pp}] ${noun}.`,"or not を含める");break;
+    case 30:
+      ex(`${pastJ}あと、私たちは休憩を取りました。`,`[Having ${pp}] ${noun}, we took a break.`,"完了形の分詞構文を使う");
+      ex(`専門家によって${x}された${j}は、すぐに注目を集めました。`,`[${cap(pp)} by] a specialist, ${noun} soon attracted attention.`,"過去分詞で始める");break;
+    case 31:
+      ex(`彼はもう${pastJ}ようです。`,`He seems [to have ${pp}] ${noun} already.`,"今より前の出来事を表す","",`彼、もう${b}したみたいだね。`);
+      ex(`${j}は今日中に${x}される必要があります。`,`${N} needs [to be ${pp}] today.`,"受け身の不定詞を使う");break;
+    case 32:
+      ex(`私は皆さんと一緒に${doJ}のを楽しみにしています。`,`I look forward [to ${ing}] ${noun} with you.`,"前置詞の後ろの形を考える");
+      ex(`彼らは今すぐ${doJ}ことに反対しました。`,`They objected [to ${ing}] ${noun} right away.`,"object に続ける");break;
+    case 33:
+      ex(`あのとき私たちが${b}していたら、その問題を発見できたのに。`,`If we [had ${pp}] ${noun} then, we [could have found] the problem.`,"可能性には could を使う");
+      ex(`もし部長が頼んでいたら、私は昨日${b}したのに。`,`If the manager [had asked], I [would have ${pp}] ${noun} yesterday.`,"結果には would を使う","",`部長に頼まれてたら、昨日のうちに私が${b}したのにな。`);break;
+    }
+  }
+}
+
+
+  const stage=unit=>order.indexOf(unit);
+  const minimum=new Map();
+  function from(unit,words){
+    const index=stage(unit);
+    if(index<0)throw Error(unit);
+    for(const word of words.split(" "))minimum.set(word,index);
+  }
+  from("一般動詞の文①","do don't");
+  from("be動詞の文②","he she is isn't this that");
+  from("一般動詞の文②","does doesn't has");
+  from("疑問詞を使った疑問文","which whose");
+  from("基本表現の広がり①","can can't cannot");
+  from("現在進行形","ing");
+  from("過去形の基本","was were did had wasn't weren't didn't went got ate drank ran saw gave came bought spoke wrote took made sang drew found met knew said told thought heard felt left spent swam");
+  from("未来表現","will won't");
+  from("接続詞 if","if");
+  from("助動詞・必要を表す文","must may shall mustn't");
+  from("接続詞と文をつなぐ表現","because");
+  from("比較","than more most better best less worse worst");
+  from("受け身","given gone known seen taken written drawn sung chosen eaten done broken spoken shown");
+  from("現在完了","been");
+  from("仮定法","would could wish wishes wouldn't couldn't");
+  const starts=new Set(),participles=new Set();
+  for(const a of actionSets.flat()){
+    const [v,vs,past,ing,pp]=a.forms;
+    starts.add(v);
+    participles.add(pp);
+    from("一般動詞の文②",vs);
+    from("現在進行形",ing);
+    if(v!==past)from("過去形の基本",past);
+    if(v!==pp&&past!==pp)from("受け身",pp);
+  }
+  for(const n of items.flat())participles.add(n.pp);
+  for(const w of "seen been gone spoken eaten done broken shown found visited lived worked given".split(" "))participles.add(w);
+  const auxiliaryPattern=new RegExp("\\b(?:have|has|had) (?:not |just |already |ever |never )?(?:"+[...participles].join("|")+"|[a-z]+ed)\\b");
+  const passivePattern=new RegExp("\\b(?:am|are|is|was|were|be) (?:not )?(?:"+[...participles].filter(w=>w!=="been").join("|")+")\\b");
+  const infinitivePattern=new RegExp("\\bto (?:"+[...starts].join("|")+"|rain|go|be|see|visit|swim|have|do|get|buy|eat|help|live|learn|speak|run|come|use)\\b");
+  // 不正解のカード専用。問題本文では that 等の働きを区別する。
+  function allowed(unit,word,level){
+    if(level==="extra")return true;
+    const i=stage(unit);
+    if(i<0)return true;
+    if((unit==="名詞・代名詞の基本"||unit==="疑問詞を使った疑問文")&&word==="painting")return true;
+    const w=word.toLowerCase().replace(/[’‘]/g,"'");
+    if(/^(?:should|whether|whom|being)$/.test(w))return false;
+    if(i<(minimum.get(w)??0))return false;
+    if(w==="that"&&(unit==="接続詞 when"||unit==="接続詞 if"))return false;
+    if(unit==="受け身"&&/^(will|may|be)$/.test(w))return false;
+    if(i===0)return /^(am|are|not|i|you|we|how|what|when|where|why|old|from|at|very|now|on|there)$/.test(w);
+    return true;
+  }
+  // 定型的な先取りを、編集問題・過去の履歴からも検出する。
+  function scopeIssue(q){
+    const {unit,grade}=q,i=stage(unit);
+    if(i<0)return "";
+    if(grade && !units[grade]?.includes(unit))return "学年と単元が一致していません。";
+    // 特盛りだけは対応する高校文法を許可する。通常問題は従来通り学習順を照合する。
+    if((q.level||q.levelScope)==="extra"&&(q.advanced||q.teacherEdited||q.teacherMade||q.levelScope==="extra"&&!q.generatedStored))return "";
+    const s=normal(q.fullSentence);
+    const before=u=>i<stage(u);
+    const tokens=s.replace(/\brecord interviews\b/g,"record events")
+      .replace(/\b(a|the|this|that|whose|which|my|your|his|her|our|their) painting\b/g,"$1 picture")
+      .replace(/\b(?:recycling center|shopping mall|office building|school building)\b/g,"place").split(" ");
+    for(const w of tokens){
+      if(i<(minimum.get(w)??0))return "「"+w+"」は「"+order[minimum.get(w)]+"」以降で扱います。";
+    }
+    if(i===0&&!/^(?:(?:i am|you are|we are)|(?:(?:what|how(?: old)?|why|where|when) )?(?:are you|am i|are we))\b/.test(s))return "am / are を使う現在の文にしてください。";
+    if(i===2&&!/^(?:(?:he|she|this|that) is|is (?:he|she|this|that))\b/.test(s))return "he / she / this / that と is の文にしてください。";
+    if(i===1&&(!/^(?:i|we|you|(?:(?:what|when|where|why|how) )?do you)\b/.test(s)||/\b(am|are|is)\b/.test(s)))return "I / you / we と一般動詞の現在形を使ってください。";
+    if(i===3&&!/^(?:(?:(?:what|when|where|why|how) )?does )?(he|she)\b/.test(s))return "he / she と一般動詞の現在形を使ってください。";
+    if(before("現在進行形")&&/\b(?:am|is|are) (?:not )?(?:going|doing|running|swimming|eating|sleeping|using|working|walking|talking)\b/.test(s))return "進行形は「現在進行形」から扱います。";
+    if(before("過去形の基本")&&/\b(yesterday|ago|last (?:night|week|year|monday)|visited|walked|talked|lived|enjoyed|arrived)\b/.test(s))return "過去の文は「過去形の基本」から扱います。";
+    if(before("過去・進行形の発展")&&/\b(was|were) (?:not )?(?:(?:i|he|she|you|we|they) )?\w+ing\b/.test(tokens.join(" ")))return "過去進行形は中２から扱います。";
+    if(before("未来表現")&&/\bgoing to (?!the |school\b|a |my |your |his |her |our |their )/.test(s)&&infinitivePattern.test(s))return "未来の予定は「未来表現」から扱います。";
+    if(before("助動詞・必要を表す文")&&/\b(have|has|had) to\b/.test(s))return "have to は「助動詞・必要を表す文」から扱います。";
+    if(before("不定詞・動名詞")&&(infinitivePattern.test(s.replace(/\b(?:going|have|has|had) to /g,""))||/\b(?:go|enjoys?|finish(?:ed)?|stopp?ed) \w+ing\b/.test(s)))return "不定詞・動名詞を先取りしています。";
+    if(before("現在完了")&&auxiliaryPattern.test(s))return "現在完了は中３から扱います。";
+    if(before("受け身")&&passivePattern.test(s))return "受け身は「受け身」から扱います。";
+    if(before("受け身の発展")&&/\b(will|may|can|must)\b.*\bbe\b/.test(s)&&passivePattern.test(s))return "助動詞を伴う受け身は中３から扱います。";
+    if(before("関係代名詞")&&/\b(?:boy|girl|person|man|woman|people|book|dog|cat|student) (?:who|which|that)\b/.test(s))return "関係代名詞は中３から扱います。";
+    if(before("thatを使う文・間接疑問文")&&/\b(?:(?:know|knows|remember) (?:how|where|what|why|when|who)|(?:glad|happy|surprised) that)\b/.test(s))return "間接疑問文や感情を表す that 節は中３で扱います。";
+    if(before("不定詞の発展")&&/\b(?:(?:how|what|when|where) to|(?:want|asked|told) (?:me|you|him|her|them|us) to)\b/.test(s))return "この不定詞の用法は「不定詞の発展」で扱います。";
+    return "";
+  }
+
   const article = n=> (/^[aeiou]/i.test(n)?"an ":"a ")+n;
   const numbers=["zero","one","two","three","four","five","six","seven","eight","nine","ten"];
   const owners = people.slice(0,8);
@@ -173,6 +452,7 @@ financial report|financial reports|財務報告書|通|published|公表され`
     const {jp:s,form:f,unit:u,topic:key,level}=q;
     const b=levels.indexOf(level);
     if(b<=0||q.teacherMade||q.teacherEdited||q.rewrite)return "";
+    if(q.advanced)return q.alt||"";
     if(q.alt)return q.alt;
     const a=actionSets[b].find(x=>x.en===key);
     const p=people.find(x=>s.startsWith(x.j+"は")||s.startsWith(x.j+"には"));
@@ -236,7 +516,7 @@ financial report|financial reports|財務報告書|通|published|公表され`
       if(f==="目的格の省略"||f==="主語＋動詞")return s.replace("ここにあります。","ここにあるよ。");
       if(f==="形式主語"&&(m=s.match(/^(.+?)にとって、(.+?)ことは(.+)です。$/)))return `${m[2]}のは、${m[1]}にとって${m[3]}んです。`.replace(/(簡単|必要|なこと)んです。/,"$1なんです。");
       if(f==="条件が後"&&(m=s.match(/^もし(.+?)なら、私(.+)ます。$/)))return `${m[1]}なら、私${m[2]}ますよ。`;
-      if(f==="文頭にwhen")return s.replace("ていたとき","ていたら").replace("でいたとき","でいたら").replace("降り始めました。","降り出したんだ。");
+      if(f==="文頭にwhen")return s.replace("ていたとき","ていたら").replace("でいたとき","でいたら").replace("大きな音がしました。","大きな音がしたんだ。");
       if(f==="立場")return `私があなたの立場なら、${a.j}だろうな。`;
       if(f==="指示")return s.replace("先生は","先生が").replace("ように言いました。","ように言ったんだ。");
       if(f==="依頼")return s.replace("先生は","先生が").replace("ように頼みました。","ように頼んだんだ。");
@@ -301,7 +581,7 @@ financial report|financial reports|財務報告書|通|published|公表され`
   const situations=[
     `rain|it rains|雨が降る|雨が降れば|stay home|家にいる
 snow|it snows|雪が降る|雪が降れば|make a snowman|雪だるまを作る
-hot|it is hot|暑い|暑ければ|go swimming|泳ぎに行く
+hot|it is hot|暑い|暑ければ|swim in the pool|プールで泳ぐ
 cold|it is cold|寒い|寒ければ|wear a coat|コートを着る
 sun|it is sunny|晴れている|晴れたら|play outside|外で遊ぶ
 wind|it is windy|風が強い|風が強ければ|close the windows|窓を閉める
@@ -310,13 +590,13 @@ dry|the ground is dry|地面が乾いている|地面が乾いていれば|play 
     `early|the train arrives early|電車が早く着く|電車が早く着けば|visit the castle|城を訪れる
 cheap|the tickets are cheap|チケットが安い|チケットが安ければ|go to the concert|コンサートに行く
 clear|the sky is clear|空が晴れている|空が晴れていれば|watch the stars|星を眺める
-bike|the weather is nice|天気がいい|天気がよければ|go cycling|サイクリングに行く
-shop|the store is crowded|店が混んでいる|店が混んでいれば|wait outside|外で待つ
-beach|the sea is calm|海が穏やかな|海が穏やかなら|go fishing|釣りに行く
+bike|the weather is nice|天気がいい|天気がよければ|ride bikes|自転車に乗る
+shop|there are many people in the store|店に人が多い|店に人が多ければ|wait outside|外で待つ
+beach|the sea is calm|海が穏やかな|海が穏やかなら|fish by the sea|海辺で釣りをする
 bus|the bus is late|バスが遅れる|バスが遅れたら|take a taxi|タクシーに乗る
-library|the library is closed|図書館が閉まっている|図書館が閉まっていれば|study at home|家で勉強する`,
+library|the library closes early|図書館が早く閉まる|図書館が早く閉まれば|study at home|家で勉強する`,
     `cancel|the flight is late|飛行機が遅れる|飛行機が遅れたら|contact the hotel|ホテルに連絡する
-save|prices rise|物価が上がる|物価が上がれば|spend less money|出費を減らす
+save|prices rise|物価が上がる|物価が上がれば|cut expenses|出費を減らす
 festival|the festival takes place|祭りが開催される|祭りが開催されれば|sell local products|地元の特産品を販売する
 visitor|foreign visitors arrive|外国からの観光客が到着する|外国からの観光客が到着したら|hand out maps|地図を配る
 delay|traffic is heavy|交通量が多い|交通量が多ければ|use the subway|地下鉄を使う
@@ -325,7 +605,7 @@ sand|the beach is dirty|浜辺が汚れている|浜辺が汚れていれば|pic
 market|the market is open|市場が開いている|市場が開いていれば|buy fresh vegetables|新鮮な野菜を買う`,
     `supply|the supplies arrive|支援物資が届く|支援物資が届いたら|distribute them|それらを配る
 demand|demand increases|需要が増える|需要が増えれば|increase production|生産量を増やす
-air|air pollution gets worse|大気汚染が悪化する|大気汚染が悪化したら|avoid outdoor activities|屋外での活動を控える
+air|air pollution reaches a dangerous level|大気汚染が危険な水準に達する|大気汚染が危険な水準に達したら|avoid outdoor activities|屋外での活動を控える
 source|the information is reliable|情報が信頼できる|情報が信頼できれば|include it in the report|その情報を報告書に載せる
 alarm|the alarm sounds|警報が鳴る|警報が鳴ったら|leave the building immediately|直ちに建物を出る
 error|a problem occurs|問題が発生する|問題が発生したら|contact a specialist|専門家に連絡する
@@ -333,30 +613,42 @@ power|electricity costs rise|電気代が上がる|電気代が上がれば|redu
 system|the system fails|システムが故障する|システムが故障したら|switch to the backup system|予備のシステムに切り替える`
   ].map(rows);
 
-  function build(unit,grade,level) {
+  // 準備段階では重複の除外と文型・題材の抽選に必要な情報だけを持つ。
+  // 解答・誤答・解説の組み立ては実際に取り出す問題に限る。
+  // 未編集の出荷問題のみ、全件検査済みの文型を利用する。
+  // 別端末からの問題・編集・再読込された履歴は必ず再検査する。
+  const originals=new WeakSet();
+  function canServe(q){return originals.has(q)||(consistent(q)&&!scopeIssue(q));}
+  function complete(row){
+    if(!row.marked)return row;
+    const {form,topic,jp,marked,explanation,choices,hint,other,unit,grade,level}=row;
+    const fullSentence=marked.replace(/[\[\]]/g,"");
+    const answer=[];
+    const blankSentence=marked.replace(/\[([^\]]+)\]/g,(_,words)=>{
+      const a=split(words);answer.push(...a);return a.map(()=>"___").join(" ");
+    });
+    const key=`core::${unit}::${checksum(fullSentence)}::level::${level}`;
+    const q={id:key,key,sourceKey:key,level,levelScope:level,unit,grade,form,topic,band:bands[levels.indexOf(level)],jp,
+      fullSentence,blankSentence,blankAnswer:answer.join(" "),explanation,choices:[...new Set(choices.flatMap(split))].filter(w=>allowed(unit,w,other.advanced?level:"")),hint,
+      generatedStored:true,...other};
+    if(!consistent(q))throw Error("空欄と答えが不一致 "+key);
+    originals.add(q);
+    return q;
+  }
+  const noOptions=Object.freeze({});
+  function build(unit,grade,level,advancedOnly=false) {
     const b=levels.indexOf(level);
     if(b<0)throw Error("難易度の指定を確認してください");
     const A=actionSets[b], R=roles[b], P=places[b], N=items[b];
-    const data=[], seen=new Set(), seenEn=new Set();
-    const add=(form,topic,jp,marked,explanation,choices=[],hint="",other={})=>{
-      const answer=[];
-      const blankSentence=marked.replace(/\[([^\]]+)\]/g,(_,words)=>{
-        const a=split(words);answer.push(...a);return a.map(()=>"___").join(" ");
-      });
-      const fullSentence=marked.replace(/[\[\]]/g,"");
-      const normalized=canonical(jp);
-      if(seen.has(normalized)||seenEn.has(fullSentence))return;
-      const key=`core::${unit}::${checksum(fullSentence)}::level::${level}`;
-      const q={id:key,key,sourceKey:key,level,levelScope:level,unit,grade,form,topic,band:bands[b],jp,
-        fullSentence,blankSentence,blankAnswer:answer.join(" "),explanation,choices:[...new Set(choices.flatMap(split))],hint,
-        generatedStored:true,...other};
-      if(!consistent(q)) throw Error("空欄と答えが不一致 "+key);
-      data.push(q);seen.add(normalized);seenEn.add(fullSentence);
+    const data=[];
+    const add=(form,topic,jp,marked,explanation,choices=[],hint="",other=noOptions)=>{
+      data.push({form,topic,jp,marked,explanation,choices,hint,other,unit,grade,level,advanced:other.advanced});
     };
+    if(advancedOnly){if(level==="extra")advancedRows(unit,add);return data;}
     const baseHint=a=>"動詞の原形　"+split(a.v)[0];
     const beWords=list("am are is was were be not");
     const aux=list("do does did don't doesn't didn't");
-    const conj=list("when if because that but and");
+    const conj=list(unit==="接続詞 when"?"when where why and but":unit==="接続詞 if"?"if when and but or":"when if because that but and");
     const prep=list("at in on by to from for of with about");
     const wh=list("What Who When Where Why How Which Whose");
     const mod=list("can will may must shall have has to");
@@ -388,7 +680,7 @@ system|the system fails|システムが故障する|システムが故障した�
     if(v1||v2||vAll)for(const p of v1?abc:v2?third:people.slice(0,5))for(const a of A){
       const {s,S,j,one}=p, D=one?"Does":"Do",no=one?"doesn't":"don't",verb=one?a.vs:a.v;
       const [time,t]=simpleTime[(p.i+a.i)%5];
-      const choice=v1?[a.v,a.ing,"I","you","we","do","don't"]:[...a.forms,"does","do","doesn't","don't","he","she"];
+      const choice=v1?[a.v,"I","you","we","do","don't"]:[a.v,a.vs,"does","do","doesn't","don't","he","she"];
       add("肯定",a.en,`${j}は${t}、${a.stem}ます。`,`[${S} ${verb}] ${a.obj} ${time}.`,one?`主語が ${s} で現在の習慣を表すので、${a.v} を ${a.vs} に変えます。`:"現在の習慣を表します。この主語では一般動詞を原形で使います。",choice,baseHint(a));
       add("否定",a.en,`${j}は${t}、${a.stem}ません。`,`${S} [${no} ${a.v}] ${a.obj} ${time}.`,`${no} の直後には動詞の原形を置きます。`,choice,baseHint(a)+"（短縮形を使用）");
       if(one||p.i===1){
@@ -420,7 +712,7 @@ system|the system fails|システムが故障する|システムが故障した�
         }
         for(const [n,j] of P){
           add("時刻",n,`${p.j}は何時に${j}に着きますか。`,`[What time ${d}] ${p.s} get to the ${n}?`,"時刻は What time で尋ねます。",["When","How","many","do","does"]);
-          add("人",n,`${p.j}は${j}でだれに会いますか。`,`[Who ${d}] ${p.s} meet at the ${n}?`,"会う相手を尋ねるので Who。主語に合わせて do / does を選びます。",wh,"",{alternatives:["Whom "+d]});
+          add("人",n,`${p.j}は${j}でだれに会いますか。`,`[Who ${d}] ${p.s} meet at the ${n}?`,"会う相手を尋ねるので Who。主語に合わせて do / does を選びます。",wh,"",{acceptedOnly:["Whom "+d]});
         }
         for(const a of A){
           for(const [w,j] of [["Where","どこで"],["When","いつ"],["Why","なぜ"]]){
@@ -458,11 +750,11 @@ system|the system fails|システムが故障する|システムが故障した�
       for(const a of A){
         add("方法",a.en,`あなたはどうやって${a.stem}ますか。`,`[How do you] ${a.en}?`,"方法を尋ねる How の後ろに do you を続けます。",["What","Where","does","we"]);
         for(const p of [people[0],people[2]])add("可能",a.en,`${p.j}はどうすれば${a.j}ことができますか。`,`[How can ${p.s}] ${a.en}?`,"How ＋ can ＋ 主語の後ろは動詞の原形です。",["What","Where","do","I","we"]);
-        add("依頼",a.en,`${a.te}くれますか。`,`[Can you ${a.v}] ${a.obj}?`,"Can you ＋ 動詞の原形で、相手に依頼できます。",["Do","How",...a.forms],baseHint(a));
+        add("依頼",a.en,`${a.te}くれますか。`,`[Can you ${a.v}] ${a.obj}?`,"Can you ＋ 動詞の原形で、相手に依頼できます。",["Do","How",a.v,a.vs,"does","we"],baseHint(a));
       }
     }
     if(unit==="基本表現の広がり①")for(const a of A){
-      const forms=[...a.forms,"Can","Please","Don't","do"];
+      const forms=[a.v,a.vs,"Can","Please","Don't","do"];
       add("命令",a.en,`${a.te}ください。`,`[Please ${a.v}] ${a.obj}.`,"Please の次には動詞の原形を置きます。",forms,baseHint(a)+"（Please で始める）");
       add("否定命令",a.en,`${a.te}はいけません。`,`[Don't ${a.v}] ${a.obj}.`,"禁止する命令は Don't ＋ 動詞の原形です。",forms,baseHint(a)+"（短縮形を使用）");
       for(const p of people){
@@ -472,6 +764,7 @@ system|the system fails|システムが故障する|システムが故障した�
       }
     }
     const now=unit==="現在進行形",past=unit==="過去形の基本",pastIng=unit==="過去・進行形の発展";
+    if(now||past||pastIng||['接続詞 when', '未来表現', '接続詞 if', '助動詞・必要を表す文', '不定詞・動名詞', '接続詞と文をつなぐ表現', 'It is 構文', '人やものを説明する文', '現在完了', 'thatを使う文・間接疑問文', '不定詞の発展', '仮定法'].includes(unit))
     for (const p of people){
       const {s,S,j,one,be,was,have}=p;
       if(past||pastIng)for(const [i,[n,nj]] of P.entries()){
@@ -486,7 +779,7 @@ system|the system fails|システムが故障する|システムが故障した�
         const hint=baseHint(a);
         if(now||pastIng){
           const B=now?be:was,mark=now?"now":"at that time",time=now?"今":"そのとき";
-          const choice=[v,vs,ing,B==="is"?"are":"is",B==="was"?"were":"was","not"];
+          const choice=[v,vs,ing,...(now?["am","are","is"]:["was","were","is","are"]),"not"];
           const why=now?"今している動作は be動詞の現在形 ＋ 動詞のing形です。":"過去のある時点で進行中の動作には was / were ＋ 動詞のing形を使います。";
           add("進行形の肯定",topic,`${j}は${time}、${te}${now?"います":"いました"}。`,`${S} [${B} ${ing}] ${obj} ${mark}.`,why,choice,hint);
           add("進行形の否定",topic,`${j}は${time}、${te}${now?"いません":"いませんでした"}。`,`${S} [${B} not ${ing}] ${obj} ${mark}.`,why+" 否定は be動詞の後ろに not を置きます。",choice,hint);
@@ -500,7 +793,7 @@ system|the system fails|システムが故障する|システムが故障した�
         if(unit==="接続詞 when"){
           const choice=[...conj,was==="was"?"were":"was",v,vs], why="時を表す when の後ろに主語と動詞を続けます。";
           add("後半にwhen",topic,`電話が鳴ったとき、${j}は${te}いました。`,`${S} [${was} ${ing}] ${obj} [when] the phone rang.`,why+" そのとき進行中だった動作は過去進行形です。",choice,hint);
-          add("文頭にwhen",topic,`${j}が${te}いたとき、雨が降り始めました。`,`[When] ${s} [${was} ${ing}] ${obj}, it started to rain.`,why+" when の節を先に置くときは、節の後ろをコンマで区切ります。",choice,hint);
+          add("文頭にwhen",topic,`${j}が${te}いたとき、大きな音がしました。`,`[When] ${s} [${was} ${ing}] ${obj}, there was a loud noise.`,why+" when の節を先に置くときは、節の後ろをコンマで区切ります。",choice,hint);
           if(p.i!==1)add("同時の動作",topic,`あなたが帰宅したとき、${j}は${te}いました。`,`[When] you [got] home, ${s} ${was} ${ing} ${obj}.`,why+" get の過去形は got です。",[...conj,"get","gets"],"帰宅する　get home");
         }
         if(unit==="未来表現"){
@@ -511,7 +804,7 @@ system|the system fails|システムが故障する|システムが故障した�
           if(p.i)add("未来の疑問",topic,`${j}は${f}、${a.j}でしょうか。`,`[Will] ${s} [${v}] ${obj} ${fm}?`,"Will を主語の前に置き、動詞は原形です。",choice,hint);
         }
         if(unit==="接続詞 if" && p.i!==2){
-          const h=one?"has":"have",is=one?vs:v,choice=["when","because","if","will","has","have",...forms];
+          const h=one?"has":"have",is=one?vs:v,choice=["when","and","if","will","has","have",...forms];
           add("条件が先",topic,`もし${j}に時間があれば、${f}、${j}は${a.j}でしょう。`,`[If] ${s} [${h}] time, ${s} [will ${v}] ${obj} ${fm}.`,"未来の条件でも if の節は現在形です。結果を述べる節で will を使います。",choice,hint);
           if(p.i!==0)add("条件が後",topic,`もし${j}が${f}${a.j}なら、私は${j}を手伝います。`,`I [will] help ${p.o} [if] ${s} [${is}] ${obj} ${fm}.`,"条件の if 節には現在形を使い、主語に応じて動詞を変えます。",choice,hint);
         }
@@ -545,7 +838,7 @@ system|the system fails|システムが故障する|システムが故障した�
           if(p.i!==0){
             add("意見",topic,`私は${j}が${f}${a.j}と思います。`,`I [think that] ${s} will ${en} ${fm}.`,"think that の後ろに、思っている内容を文の形で続けます。",words);
             add("確信",topic,`私は${j}が${f}${a.j}と確信しています。`,`I am [sure that] ${s} will ${en} ${fm}.`,"be sure that の後ろに、確信している内容を続けます。",words);
-            add("希望",topic,`私は${j}が${a.j}といいなと思います。`,`I [hope that] ${s} will ${en}.`,"hope that の後ろに願っていることを続けます。",["wish","hopes","because","if"]);
+            add("希望",topic,`私は${j}が${a.j}といいなと思います。`,`I [hope that] ${s} will ${en}.`,"hope that の後ろに願っていることを続けます。",["think","hopes","because","if"]);
           }
         }
         if(unit==="It is 構文"&&p.i<6){
@@ -696,7 +989,7 @@ system|the system fails|システムが故障する|システムが故障した�
       const adv=unit==="受け身の発展";
       for(const n of N)for(const pl of [false,true]){
         const name=pl?"these "+n.pl:"this "+n.n, jp=pl?"これらの"+n.j:"この"+n.j;
-        const B=pl?"were":"was",choice=["is","are","was","were","will","be","been","by","not"];
+        const B=pl?"were":"was",choice=["is","are","was","were",...(adv?["will","may","be"]:["am"]),"by","not"];
         const phrase=adv?"will be":B, why=adv?"未来の受け身は will be ＋ 過去分詞。主語が複数でも be は原形です。":"受け身は be動詞 ＋ 過去分詞。過去の文では単数に was、複数に were を使います。";
         const hint=adv?"will を使用":"";
         for(const [tm,t] of (adv?futureTime:pastTime)){
@@ -747,26 +1040,28 @@ system|the system fails|システムが故障する|システムが故障した�
       for(const person of [people[0],people[1],people[2],people[5]]){
         const {S,j:subj,s}=person;
         if(unit==="接続詞 if"){
-          if(["supply","source"].includes(key)||person.i%2===0)add("状況と結果",key,`もし${jif}、${subj}は${j}でしょう。`,`[If] ${cond}, ${s} [will ${en.split(" ")[0]}] ${en.split(" ").slice(1).join(" ")}.`,"条件の if 節では未来のことも現在形。主節で will ＋ 動詞の原形を使います。",[...conj,"would","can","will"],"動詞の原形　"+en.split(" ")[0]);
-          if(!["supply","source"].includes(key)&&person.i%2===1)add("予測と条件",key,`${subj}は、もし${jif}${j}でしょう。`,`${S} [will] ${en} [if] ${cond}.`,"結果を先に述べ、条件は if を使って後ろに置きます。",[...conj,"would","can"]);
+          if(["supply","source"].includes(key)||person.i%2===0)add("状況と結果",key,`もし${jif}、${subj}は${j}でしょう。`,`[If] ${cond}, ${s} [will ${en.split(" ")[0]}] ${en.split(" ").slice(1).join(" ")}.`,"条件の if 節では未来のことも現在形。主節で will ＋ 動詞の原形を使います。",[...conj,"do","can","will"],"動詞の原形　"+en.split(" ")[0]);
+          if(!["supply","source"].includes(key)&&person.i%2===1)add("予測と条件",key,`${subj}は、もし${jif}${j}でしょう。`,`${S} [will] ${en} [if] ${cond}.`,"結果を先に述べ、条件は if を使って後ろに置きます。",[...conj,"do","can"]);
         }else if(unit==="接続詞 when"){
           add("習慣と時",key,`${jwhen}とき、${subj}はたいてい${j}。`,`[When] ${cond}, ${s} usually ${en}.`,"習慣として「〜するとき」を表します。when の後ろにも主語と動詞を置きます。",conj);
           if(!["supply","source"].includes(key))add("時を後ろに置く",key,`${subj}は、${jwhen}ときにはいつも${j}。`,`${S} always ${en} [when] ${cond}.`,"文の後半に when を置き、どんなときの行動かを説明します。",conj);
         }else if(!["supply","source","alarm","demand","early","error","season","rain","snow","visitor","save","power","system","air","bus","festival"].includes(key)){
-          add("原因と行動",key,`${jwhen}ので、${subj}は${j}つもりです。`,`${S} [will] ${en} [because] ${cond}.`,"理由を述べる節を because で導きます。",["if","when","and","but","would","will"],"will を使用");
+          add("原因と行動",key,`${jwhen}ので、${subj}は${j}つもりです。`,`${S} [will] ${en} [because] ${cond}.`,"理由を述べる節を because で導きます。",["if","when","and","but","can","will"],"will を使用");
         }
       }
     }
 
+    if(level==="extra")advancedRows(unit,add);
     return data;
   }
   // シャッフル後も、同じ文型や同じ場面が連続しないように組み合わせる。
+  // 教師用の全件表示に限って完成品を再利用。生徒の抽選には保持しない。
   const cache=new Map();
   function catalogue(unit,grade,level){
     const key=grade+":"+unit+":"+level;
     if(!cache.has(key)){
-      if(cache.size>=40)cache.delete(cache.keys().next().value);
-      cache.set(key,build(unit,grade,level));
+      if(cache.size>=4)cache.delete(cache.keys().next().value);
+      cache.set(key,build(unit,grade,level).map(complete));
     }
     return cache.get(key);
   }
@@ -794,7 +1089,7 @@ system|the system fails|システムが故障する|システムが故障した�
         const [q]=g.splice(i,1);
         if(!g.length)groups.delete(name);
         if(q.topic)used.add(q.topic);
-        yield q;
+        yield complete(q);
       }
     }
   }
@@ -807,10 +1102,10 @@ system|the system fails|システムが故障する|システムが故障した�
     if(!value.trim())return false;
     const expect=full?q.fullSentence:q.blankAnswer;
     if(normal(value)===normal(expect))return true;
-    return (q.alternatives||[]).some(ans=>{
+    return [...(q.alternatives||[]),...(q.acceptedOnly||[])].some(ans=>{
       const a=split(ans);let i=0;
       return normal(value)===normal(full?q.blankSentence.replace(/___/g,()=>a[i++]):ans);
     });
   }
-  return {paraphrase,catalogue,consistent,varied,shuffle,matches,bands,levels};
+  return {canServe,checksum,drafts:build,complete,lesson,units,scopeIssue,allowed,paraphrase,catalogue,consistent,varied,shuffle,matches,bands,levels};
 })();

@@ -7,12 +7,50 @@
   <meta name="application-name" content="英文法わんこそば" />
   <meta name="apple-mobile-web-app-title" content="英文法わんこそば" />
   <meta name="theme-color" content="#f7b52c" />
-  <link rel="icon" href="favicon.ico" sizes="any" />
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="favicon.ico?v=eb7169a42d77" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png?v=d7aea4be05ee" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=6e8a811d4578" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=12fa67d805e5" />
+  <link rel="manifest" href="manifest.webmanifest?v=0d2f3f1e13d0" />
+  <script>
+    // 低速な回線でも、準備が整う前の最初のタップを受け付ける。
+    (function(){
+      var pending;
+      function remember(event){
+        var button=event.target.closest("button[id]");
+        if(!button)return;
+        event.preventDefault();
+        if(!pending){
+          pending=button;
+          button.setAttribute("aria-busy","true");
+          button.dataset.original=button.textContent;
+          button.textContent="準備中…";
+        }
+      }
+      document.addEventListener("click",remember,true);
+      window.finishStartup=function(){
+        document.removeEventListener("click",remember,true);
+        window.finishStartup=null;
+        if(!pending)return;
+        pending.removeAttribute("aria-busy");
+        pending.textContent=pending.dataset.original;
+        pending.click();
+      };
+      window.addEventListener("load",function(){
+        if(window.finishStartup){
+          document.removeEventListener("click",remember,true);
+          document.getElementById("startHint").innerHTML='読み込みに失敗しました。<a href="">再読み込み</a>';
+        }
+      });
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=69dea8805eef" />
+  <link rel="stylesheet" href="learning.css?v=88b10f76a238">
+  <script defer src="campuses/index.js"></script>
+  <script defer src="campus.js?v=61d400a0d5b6"></script>
+  <script defer src="generator.js?v=8b41eb03370c"></script>
+  <script defer src="script.js?v=442e680d4038"></script>
+  <script defer src="exam.js?v=dc03b5607810"></script>
 </head>
 <body>
   <div class="bg-steam steam-a"></div>
@@ -21,10 +59,10 @@
   <main class="app-shell">
     <header class="hero">
       <div class="hero-brand">
-        <img class="app-logo" src="icons/icon-192.png" alt="英文法わんこそばアイコン" />
+        <img class="app-logo" width="78" height="78" decoding="async" fetchpriority="low" src="icons/icon-192.png?v=6e8a811d4578" alt="英文法わんこそばアイコン" />
         <div>
           <p class="shop-label">文法そば処</p>
-          <h1>英文法わんこそば</h1>
+          <h1>英文法<wbr>わんこそば</h1>
           <p class="subtitle">1問1杯。選んで、並べて、埋めて、書ききる。</p>
         </div>
       </div>
@@ -40,8 +78,8 @@
         <div>
           <p class="shop-label">本日の注文</p>
           <h2>準備できたらすぐ開店できます</h2>
-          <p id="quickOrderSummary" class="quick-order-summary"></p>
-          <p id="startHint" class="muted"></p>
+          <p id="quickOrderSummary" class="quick-order-summary">1名様・えらんで一杯・小盛り・10杯・1問15秒・13単元</p>
+          <p id="startHint" class="muted">詳しく変えるときは「注文を変える」から設定できます。</p>
         </div>
         <div class="quick-order-actions">
           <button class="primary-button" id="quickStartBtn" type="button">開店する</button>
@@ -49,14 +87,21 @@
         </div>
       </section>
 
+      <section class="learn-strip">
+        <div class="book-hub"><p class="shop-label">予習・復習</p><h2>文法を読む</h2><div class="campus-line">
+        <button type="button" class="ghost-button" id="readMenu">お品書き</button><button type="button" class="ghost-button" id="readSecret">裏・お品書き</button></div></div>
+        <div class="exam-hub"><p class="shop-label">各レベルの修了テスト</p><h2>完食チャレンジ</h2>
+        <div class="campus-line"><button class="primary-button" id="openExam" type="button">挑戦する</button><b id="examCount"></b></div></div>
+      </section>
       <section class="panel teacher-panel teacher-standalone">
         <div class="section-title">
           <span class="badge teacher-badge">先</span>
           <div>
             <h2>先生からの一杯</h2>
-            <p>教師が追加した問題を、生徒用にここへ表示します。</p>
+            <p>校舎名を選ぶと、その校舎の先生が用意した問題を開けます。</p>
           </div>
         </div>
+        <div id="campusBar" class="campus-bar"></div><p class="muted" id="campusStatus" role="status"></p>
         <div id="teacherStudentSlot" class="teacher-slot"></div>
       </section>
 
@@ -92,7 +137,7 @@
               <span class="badge">三</span>
               <div>
                 <h2>そばの量</h2>
-                <p>単元はそのまま、使う語彙のレベルを選べます。級は目安です。</p>
+                <p>大盛りまでは単元の範囲内です。特盛りでは関連する高校文法も出題します。</p>
               </div>
             </div>
             <div class="level-grid" id="levelButtons"></div>
@@ -207,7 +252,5 @@
     <div id="modalBody" class="modal-body"></div>
   </dialog>
 
-  <script src="generator.js"></script>
-  <script src="script.js"></script>
 </body>
 </html>
