@@ -1,0 +1,52 @@
+Third-party components in readers/
+
+Versions are listed in versions.txt. The browser scripts are bundled for local use.
+PDF.js and its worker are bundled together. Its packed CMaps are stored separately.
+The Tesseract.js worker reads the language code of each locally supplied language
+object during initialization. Worker, WASM and the two compressed language files
+are combined for offline use. The original engine is distributed under Apache-2.0.
+See tesseract.js.txt, tesseract.js-core.txt and the accompanying notices.
+
+Tesseract English / Japanese data
+https://github.com/tesseract-ocr/tessdata
+https://github.com/naptha/tessdata
+Models are from @tesseract.js-data/eng and @tesseract.js-data/jpn, 4.0.0_best_int.
+The Tesseract trained data license is Apache-2.0.
+The npm packaging is MIT, copyright Balearica and contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+libheif-js and libheif
+https://github.com/catdad-experiments/libheif-js
+https://github.com/strukturag/libheif
+Unmodified libheif-js@1.23.7 libheif-wasm/libheif-bundle.js is loaded as a
+separate, replaceable library at readers/heif.js. Source and build instructions
+are at the projects above. To replace the decoder, substitute an API-compatible
+browser bundle exporting libheif at the same path. The LGPL allows modification
+of the library and reverse engineering for debugging such modifications.
+See libheif-wasm.txt, libheif-LGPL.txt and GPL-3.txt.
+
+Other components
+https://github.com/mozilla/pdf.js
+https://github.com/101arrowz/fflate
+https://git.sheetjs.com/sheetjs/sheetjs
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+https://github.com/photopea/UTIF.js
+https://github.com/nodeca/pako

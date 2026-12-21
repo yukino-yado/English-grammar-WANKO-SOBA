@@ -161,6 +161,70 @@
       ]
     },
     {
+      "source": "/print-desk.js",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": "fb620a11775e"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/print-parser.js",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": "3c98e930207b"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/print-readers.js",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": "52315142fbcf"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/print.css",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": "c746f798d17d"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/question-editor-data.js",
       "has": [
         {
@@ -246,7 +310,7 @@
         {
           "type": "query",
           "key": "v",
-          "value": "add7fb61663a"
+          "value": "e0dbaf0d69b9"
         }
       ],
       "headers": [

@@ -264,7 +264,7 @@
       256
     ]
   ],
-  "release": "3.25",
+  "release": "3.26",
   "browser": "Chromium",
   "live_vercel_deployment_tested": false,
   "production_data_modified": false,
@@ -408,5 +408,14 @@
         ]
       }
     }
+  },
+  "printImport": {
+    "campusIsolation": true,
+    "multipleUploads": true,
+    "ocrRequiresReview": true,
+    "httpAndFileTested": true,
+    "studentReaderRequests": 0,
+    "hardwareTabletTested": false,
+    "osRemembersFolderTested": false
   }
 }

@@ -1,0 +1,10 @@
+@e965/xlsx 0.20.3
+fflate 0.8.2
+pdfjs-dist 4.10.38
+tesseract.js 6.0.1
+tesseract.js-core 6.0.0
+@tesseract.js-data/jpn 1.0.0
+@tesseract.js-data/eng 1.0.0
+utif 3.1.0
+libheif-js 1.23.7
+pako 1.0.11

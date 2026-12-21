@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="style.css?v=69dea8805eef" />
   <link rel="stylesheet" href="teacher.css?v=ce7e39b4fe35" />
   <link rel="stylesheet" href="learning.css?v=88b10f76a238">
+  <link rel="stylesheet" href="print.css?v=c746f798d17d">
 </head>
 <body>
   <div class="bg-steam steam-a"></div>
@@ -27,7 +28,7 @@
         <div>
           <p class="shop-label">教師用管理処</p>
           <h1>英文法<wbr>わんこそば <wbr>教師用</h1>
-          <p class="subtitle">お品書きの編集、追加問題の作成、類題候補の提示を行います。</p>
+          <p class="subtitle">校舎のフォルダを押して、プリントを「先生からの一杯」に追加できます。</p>
         </div>
       </div>
       <div class="teacher-header-actions">
@@ -152,7 +153,7 @@
           <div class="title-left">
             <span class="badge">類</span>
             <div>
-              <h2>ファイル・テキストから類題候補</h2>
+              <h2>別の例文で類題を作る（任意）</h2>
               <p>読み込んだ文章を参考に、同じ単元で使える類題候補を出します。候補は編集してから追加できます。</p>
             </div>
           </div>
@@ -169,7 +170,7 @@
               <textarea id="sourceText" rows="8" placeholder="教材の英文、日本語訳、問題文などを貼り付けます。配布用データも取り込めます。"></textarea>
             </label>
             <div class="teacher-action-row compact">
-              <button class="ghost-button" id="sourceFileBtn" type="button">ファイルを読む</button>
+              <button class="ghost-button" id="sourceFileBtn" type="button">類題用の TXT・JSON を読む</button>
               <button class="primary-button" id="makeSimilarBtn" type="button">類題を提示</button>
               <input id="sourceFileInput" type="file" accept=".txt,.json,text/plain,application/json" hidden>
             </div>
@@ -200,6 +201,9 @@
   <script src="campuses/index.js"></script>
   <script src="campus.js?v=61d400a0d5b6"></script>
   <script src="generator.js?v=8b41eb03370c"></script>
-  <script src="teacher.js?v=add7fb61663a"></script>
+  <script src="teacher.js?v=e0dbaf0d69b9"></script>
+  <script src="print-readers.js?v=52315142fbcf"></script>
+  <script src="print-parser.js?v=3c98e930207b"></script>
+  <script src="print-desk.js?v=fb620a11775e"></script>
 </body>
 </html>

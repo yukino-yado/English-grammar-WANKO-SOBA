@@ -1,0 +1,47 @@
+.print-intro,.print-pref,.print-zone,.print-record{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.print-intro{justify-content:space-between;line-height:1.5}
+.print-pref{font-size:.9rem;gap:6px;cursor:pointer}
+.print-pref input{width:18px;height:18px;accent-color:#923924;margin:0}
+.print-folder{display:grid;gap:5px;min-width:0}
+.print-folder .campus-folder{width:100%;padding:12px;gap:6px 10px;cursor:pointer}
+.print-manage{cursor:pointer;padding:6px 2px;min-height:34px;border:0;font:inherit;font-weight:700;font-size:.82rem;background:transparent;color:#844121;text-decoration:underline;text-underline-offset:3px}
+.print-manage:hover{background:#f5e7d4;border-radius:12px}
+#folders button:disabled,#printDesk button:disabled{opacity:.65;cursor:progress}
+#folders .dragging,.print-zone.dragging{outline:3px solid #d58416;border-radius:17px}
+#folders [data-folder=""]{align-self:start}
+#printDesk{scroll-margin-top:10px;min-width:0;overflow-wrap:anywhere}
+#printDesk h2,#printDesk h3,#printDesk p{margin:0}
+#printDesk h2{font-size:1.18rem}
+#printDesk h3{font-size:1rem}
+#printDesk #printStatus{white-space:pre-line;margin:10px 0}
+#printDesk p,#printDesk small{line-height:1.65}
+#printDesk details{margin:12px 0 2px;border-top:1px solid #ead9be;padding-top:10px}
+#printDesk summary{font-weight:700;font-size:.96rem;cursor:pointer;color:#7c4124}
+#printDesk details[open] summary{margin-bottom:10px}
+.print-zone{padding:14px 16px;border:1.5px dashed #bf9061;border-radius:18px;background:#fffbf3;font-size:.9rem;color:#72523e}
+.print-result{background:#fffefa;border:1px solid #dfcdb2;border-radius:18px;margin:15px 0;padding:16px}
+#printDesk .print-total{margin:10px 0 0;background:#e4f2e9;color:#26573e;border-radius:12px;padding:10px 14px;font-weight:700;font-variant-numeric:tabular-nums}
+#printDesk .print-check{padding:12px;border:1px solid #f3d3a1;background:#fff6e7;border-radius:14px;margin:12px 0}
+#printDesk .print-check summary{margin-bottom:0}
+#printDesk .print-check[open] summary{margin-bottom:12px}
+.print-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.print-form label{font-size:.9rem;font-weight:bold}
+#printDesk .print-alert{color:#a23b28;line-height:1.6;margin:8px 0}
+#printDesk input:not([hidden]),#printDesk select,#printDesk textarea{width:100%;background:white;color:#362519;border:1px solid #d9b891;padding:10px;box-sizing:border-box;border-radius:12px;font-family:inherit;line-height:1.42;font-weight:400;min-width:0;margin:5px 0;font-size:16px}
+#printDesk textarea{resize:vertical;display:block;font-family:inherit}
+#printDesk .print-record{padding:10px 0;border-bottom:1px solid #ecdcc6}
+.print-record div{flex:1 1 205px;min-width:0}
+.print-record small{display:block}
+#printDesk [hidden]{display:none!important}
+@media(max-width:720px){
+ .print-form{grid-template-columns:1fr}
+ .print-folder .campus-folder{grid-template-columns:24px minmax(0,1fr);padding:10px;gap:5px 7px}
+ .print-folder .campus-folder svg{width:24px}
+ .print-folder .campus-folder small{font-size:.71rem}
+ .print-result{padding:11px}
+ .print-zone{padding:12px}
+}
+
+
+#printDesk .print-sync{background:#eaf5eb;color:#1c614b;border-radius:12px;padding:9px 12px;margin:0 0 12px;font-size:.93rem}
+#printDesk .print-sync.print-alert{background:#fff1eb;color:#982d22}

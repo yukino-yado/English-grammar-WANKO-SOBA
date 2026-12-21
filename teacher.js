@@ -143,6 +143,7 @@ async function loadCloudPackage() {
   const version=dirtyVersion, before=localStorage.getItem(TEACHER_PACKAGE_KEY);
   try {
     const data=await Campus.getPackage();
+    globalThis.printFolderServer=data?._api?.storage==="folder";
     const remote=getCloudPackagePayload(data);
     if(version!==dirtyVersion||before!==localStorage.getItem(TEACHER_PACKAGE_KEY))return;
     const pending=localStorage.getItem(pendingKey);
@@ -338,6 +339,8 @@ function addManualQuestion() {
   if(editingId){
     if(!teacherPackage.questions.some(q=>q.id===editingId))return showMessage("編集元が見つかりません。もう一度選んでください。",true);
     question.id=editingId;
+    const old=teacherPackage.questions.find(q=>q.id===editingId);
+    if(old?.sourceType)question.sourceType=old.sourceType;
   }
   if(!addQuestion(question,editingId?"訂正しました。":"追加問題に入れました。",editingId))return;
   clearManual();
@@ -387,6 +390,7 @@ function normalizeQuestion(item) {
     blankAnswer,
     choices: finalChoices.slice(0, 8),
     explanation: String(item.explanation || "先生が追加した問題です。文の形と空欄の前後を確認しましょう。").trim(),
+    ...(item.sourceType?{sourceType:String(item.sourceType).slice(0,24)}:{}),
     teacherMade: true
   };
 }
@@ -446,6 +450,7 @@ function renderQuestionList() {
       <div class="teacher-shelf-items">
         ${group.items.map(({ q, index }) => `
           <article class="teacher-question-card shelf-card">
+            ${q.sourceType?`<small>プリント ／ ${escapeHtml(q.sourceType)}</small>`:""}
             <h5>${escapeHtml(q.jp)}</h5>
             <div class="card-meta"><span>${escapeHtml(LEVELS[q.level] || q.level)}</span><span>先生からの一杯</span></div>
             <p><strong>英文：</strong>${escapeHtml(q.fullSentence)}</p>

@@ -1,7 +1,7 @@
 // Node.js 20+。同一サーバーを使う端末間で、校舎フォルダの実ファイルを共有する。
 import {createHash} from "node:crypto";
 import {brotliCompressSync,gzipSync,constants} from "node:zlib";
-import {stat} from "node:fs/promises";
+import {stat,mkdir,readdir} from "node:fs/promises";
 import {networkInterfaces} from "node:os";
 import {createServer} from "node:http";
 import {readFile,writeFile,rename} from "node:fs/promises";
@@ -19,10 +19,43 @@ async function stored(id){
   if((p.campus||"")!==id||!Array.isArray(p.questions))throw Error("保存先不一致");
   return {version:3,menuOverrides:{},updatedAt:null,editedQuestions:[],...p,...(id?{campusName:roster[id]}:{})};
 }
+// 原本のURLは発行しない。フォルダ名は名簿のキー、ファイル名は内容のハッシュだけを使う。
+const maxSource=32*1024*1024;
+let sourceBusy=0;
+async function source(req,url,json){
+ const id=url.searchParams.get("campus");
+ if(!id||!paths.has(id)||url.searchParams.getAll("campus").length!==1)return json(400,{ok:false});
+ if(req.method!=="POST")return json(405,{ok:false});
+ if(req.headers["x-wanko-campus"]!==encodeURIComponent(id)||req.headers["sec-fetch-site"]==="cross-site"||
+    req.headers["content-type"]!=="application/octet-stream")return json(403,{ok:false});
+ if(+req.headers["content-length"]>maxSource||sourceBusy>=3)return json(413,{ok:false});
+ sourceBusy++;
+ try{
+   let size=0;const chunks=[];
+   for await(const c of req){size+=c.length;if(size>maxSource)return json(413,{ok:false});chunks.push(c);}
+   if(!size)return json(400,{ok:false});
+   const bytes=Buffer.concat(chunks),hash=createHash("sha256").update(bytes).digest("hex");
+   const dest=resolve(root,"campuses",id,"prints");
+   const task=(queues.get(id)||Promise.resolve()).catch(()=>{}).then(async()=>{
+     await mkdir(dest,{recursive:true,mode:0o700});
+     const file=resolve(dest,hash+".source"),names=await readdir(dest);
+     if(names.includes(hash+".source"))return json(200,{ok:true,hash,duplicate:true});
+     if(names.length>=1000)return json(413,{ok:false});
+     let total=size;
+     for(const name of names)total+=(await stat(resolve(dest,name))).size;
+     if(total>512*1024*1024)return json(413,{ok:false});
+     await writeFile(file+".part",bytes,{mode:0o600});
+     await rename(file+".part",file);
+     return json(201,{ok:true,hash});
+   });
+   queues.set(id,task);await task;
+ }finally{sourceBusy--;}
+}
+
 async function api(req,url,json){
   const id=url.searchParams.get("campus")||"";
   if(!paths.has(id)||url.searchParams.getAll("campus").length>1||(url.searchParams.has("campus")&&!id))return json(400,{ok:false});
-  if(req.method==="GET")return json(200,{...await stored(id),_api:{campus:id,apiVersion:"v3.25",storage:"folder"}});
+  if(req.method==="GET")return json(200,{...await stored(id),_api:{campus:id,apiVersion:"v3.26",storage:"folder"}});
   if(req.method!=="POST")return json(405,{ok:false});
   if(!req.headers["content-type"]?.includes("application/json")||req.headers["sec-fetch-site"]==="cross-site")return json(403,{ok:false});
   const buf=[];let bytes=0;
@@ -78,9 +111,10 @@ const server=createServer(async(req,res)=>{
   const json=(status,obj)=>send(status,JSON.stringify(obj));
   try{
     const url=new URL(req.url,"http://localhost");
+    if(url.pathname==="/api/print-source")return await source(req,url,json);
     if(url.pathname==="/api/teacher-package")return await api(req,url,json);
     const name=url.pathname==="/"?"index.html":url.pathname.slice(1);
-    if(!/^(?:[a-zA-Z0-9_-]+\.(?:html|js|css|ico|png|webmanifest)|icons\/[\w-]+\.png|campuses\/index\.js)$/.test(name)||req.method!=="GET")return json(404,{ok:false});
+    if(!/^(?:[a-zA-Z0-9_-]+\.(?:html|js|css|ico|png|webmanifest)|icons\/[\w-]+\.png|campuses\/index\.js|readers\/(?:zip|sheets|pdf|cmaps|ocr|tiff|heif)\.js)$/.test(name)||req.method!=="GET")return json(404,{ok:false});
     await serveAsset(req,res,url,name,send);
   }catch(e){json(500,{ok:false,message:"ファイルの内容か接続を確認してください。"});}
 });

@@ -1,7 +1,7 @@
 import { get, put } from '@vercel/blob';
 import '../campuses/index.js';
 
-const API_VERSION = 'v3.25';
+const API_VERSION = 'v3.26';
 const PATHNAME = 'wankosoba/teacher-package.json';
 const WRITE_ACCESS = process.env.WANKO_BLOB_ACCESS === 'private' ? 'private' : 'public';
 
